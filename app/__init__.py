@@ -28,6 +28,10 @@ def create_app(config_class=Config):
 
     app.register_blueprint(auth_bp)
 
+    from . import cli
+
+    cli.register(app)
+
     @app.get("/")
     def index():
         # Placeholder home page until the dashboard is merged.
