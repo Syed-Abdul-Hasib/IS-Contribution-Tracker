@@ -1,6 +1,7 @@
 """Database tables."""
 from datetime import datetime, timezone
 
+import bcrypt
 from flask_login import UserMixin
 
 from . import db, login_manager
@@ -26,6 +27,15 @@ class User(UserMixin, db.Model):
     locked_until = db.Column(db.DateTime)
 
     memberships = db.relationship("Membership", back_populates="user")
+
+    def set_password(self, password):
+        self.password_hash = bcrypt.hashpw(password.encode(), bcrypt.gensalt()).decode()
+
+    def check_password(self, password):
+        data = password.encode()
+        if len(data) > 72:  # bcrypt rejects longer input; it can never match
+            return False
+        return bcrypt.checkpw(data, self.password_hash.encode())
 
     def __repr__(self):
         return f"<User {self.username}>"
