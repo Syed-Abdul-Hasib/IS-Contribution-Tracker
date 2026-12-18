@@ -6,7 +6,7 @@ from flask_login import LoginManager, login_required
 from flask_sqlalchemy import SQLAlchemy
 
 from .config import Config, check_config
-
+from .security.headers import register_security_headers
 db = SQLAlchemy()
 login_manager = LoginManager()
 csrf = CSRFProtect()
@@ -23,6 +23,7 @@ def create_app(config_class=Config):
     login_manager.init_app(app)
     login_manager.login_view = "auth.login"
     csrf.init_app(app)
+    register_security_headers(app)
     from . import models  # noqa: F401  (registers the tables)
     from .auth import bp as auth_bp
 
@@ -35,5 +36,23 @@ def create_app(config_class=Config):
     @app.get("/")
     @login_required
     def index():
-      return render_template("dashboard.html")
-    return app 
+        return render_template("dashboard.html")
+
+    @app.errorhandler(400)
+    def bad_request(error):
+        return render_template("errors/400.html"), 400
+
+    @app.errorhandler(403)
+    def forbidden(error):
+        return render_template("errors/403.html"), 403
+
+    @app.errorhandler(404)
+    def not_found(error):
+        return render_template("errors/404.html"), 404
+
+    @app.errorhandler(500)
+    def internal_error(error):
+        db.session.rollback()
+        return render_template("errors/500.html"), 500
+
+    return app
