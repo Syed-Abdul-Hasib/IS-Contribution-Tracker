@@ -1,15 +1,15 @@
 """Secure Group Project Contribution Tracker."""
 import os
-
-from flask import Flask, render_template_string
-from flask_login import LoginManager
+from flask_wtf.csrf import CSRFProtect
+from flask import Flask, render_template
+from flask_login import LoginManager, login_required
 from flask_sqlalchemy import SQLAlchemy
 
 from .config import Config, check_config
-
+from .security.headers import register_security_headers
 db = SQLAlchemy()
 login_manager = LoginManager()
-
+csrf = CSRFProtect()
 
 def create_app(config_class=Config):
     app = Flask(__name__, instance_relative_config=True)
@@ -22,7 +22,8 @@ def create_app(config_class=Config):
     db.init_app(app)
     login_manager.init_app(app)
     login_manager.login_view = "auth.login"
-
+    csrf.init_app(app)
+    register_security_headers(app)
     from . import models  # noqa: F401  (registers the tables)
     from .auth import bp as auth_bp
 
@@ -33,18 +34,25 @@ def create_app(config_class=Config):
     cli.register(app)
 
     @app.get("/")
+    @login_required
     def index():
-        # Placeholder home page until the dashboard is merged.
-        return render_template_string(
-            """<!doctype html><title>Contribution Tracker</title>
-            {% for m in get_flashed_messages() %}<p>{{ m }}</p>{% endfor %}
-            {% if current_user.is_authenticated %}
-              <p>Logged in as {{ current_user.username }}.</p>
-              <form method="post" action="{{ url_for('auth.logout') }}"><button>Log out</button></form>
-            {% else %}
-              <p><a href="{{ url_for('auth.login') }}">Log in</a> or
-              <a href="{{ url_for('auth.register') }}">register</a>.</p>
-            {% endif %}"""
-        )
+        return render_template("dashboard.html")
+
+    @app.errorhandler(400)
+    def bad_request(error):
+        return render_template("errors/400.html"), 400
+
+    @app.errorhandler(403)
+    def forbidden(error):
+        return render_template("errors/403.html"), 403
+
+    @app.errorhandler(404)
+    def not_found(error):
+        return render_template("errors/404.html"), 404
+
+    @app.errorhandler(500)
+    def internal_error(error):
+        db.session.rollback()
+        return render_template("errors/500.html"), 500
 
     return app
