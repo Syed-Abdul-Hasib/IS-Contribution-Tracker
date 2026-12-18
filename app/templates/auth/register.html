@@ -1,0 +1,36 @@
+
+{% extends "base.html" %}
+
+{% block title %}Register - Contribution Tracker{% endblock %}
+
+{% block content %}
+<div class="form-container">
+    <h1>Create Account</h1>
+
+    <form method="POST">
+        {{ form.hidden_tag() }}
+
+        <div class="form-group">
+            {{ form.username.label }}
+            {{ form.username(placeholder="Choose a username") }}
+            {% for error in form.username.errors %}
+                <small>{{ error }}</small>
+            {% endfor %}
+        </div>
+
+        <div class="form-group">
+            {{ form.password.label }}
+            {{ form.password(placeholder="Choose a password") }}
+            {% for error in form.password.errors %}
+                <small>{{ error }}</small>
+            {% endfor %}
+        </div>
+
+        {{ form.submit(class="btn") }}
+    </form>
+
+    <p>Already have an account?
+        <a href="{{ url_for('auth.login') }}">Login here</a>
+    </p>
+</div>
+{% endblock %}
