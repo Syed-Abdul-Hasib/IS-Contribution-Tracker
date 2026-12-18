@@ -1,8 +1,8 @@
 """Secure Group Project Contribution Tracker."""
 import os
 from flask_wtf.csrf import CSRFProtect
-from flask import Flask, render_template_string
-from flask_login import LoginManager
+from flask import Flask, render_template
+from flask_login import LoginManager, login_required
 from flask_sqlalchemy import SQLAlchemy
 
 from .config import Config, check_config
@@ -33,21 +33,7 @@ def create_app(config_class=Config):
     cli.register(app)
 
     @app.get("/")
+    @login_required
     def index():
-        # Placeholder home page until the dashboard is merged.
-        return render_template_string(
-            """<!doctype html><title>Contribution Tracker</title>
-            {% for m in get_flashed_messages() %}<p>{{ m }}</p>{% endfor %}
-            {% if current_user.is_authenticated %}
-              <p>Logged in as {{ current_user.username }}.</p>
-              <form method="post" action="{{ url_for('auth.logout') }}">
-              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-              <button>Log out</button>
-              </form>
-            {% else %}
-              <p><a href="{{ url_for('auth.login') }}">Log in</a> or
-              <a href="{{ url_for('auth.register') }}">register</a>.</p>
-            {% endif %}"""
-        )
-
-    return app
+      return render_template("dashboard.html")
+    return app 

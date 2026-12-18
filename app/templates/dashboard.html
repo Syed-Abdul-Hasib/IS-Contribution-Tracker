@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+
+{% block title %}Dashboard - Contribution Tracker{% endblock %}
+
+{% block content %}
+
+<h1>Dashboard</h1>
+<p>Welcome to your Contribution Tracker!</p>
+
+<section class="dashboard-section">
+    <h2>My Groups</h2>
+
+    <div class="dashboard-card">
+        <h3>Information Security Project</h3>
+        <p>Role: Member</p>
+        <p>Members: 4</p>
+    </div>
+
+    <div class="dashboard-card">
+        <h3>DSA Project</h3>
+        <p>Role: Leader</p>
+        <p>Members: 3</p>
+    </div>
+</section>
+
+<section class="dashboard-section">
+    <h2>My Tasks</h2>
+
+    <div class="dashboard-card">
+        <h3>Complete Login Page</h3>
+        <p>Group: Information Security Project</p>
+        <p>Status: In Progress</p>
+    </div>
+
+    <div class="dashboard-card">
+        <h3>Implement Graph Traversal</h3>
+        <p>Group: DSA Project</p>
+        <p>Status: Pending</p>
+    </div>
+</section>
+
+{% endblock %}
