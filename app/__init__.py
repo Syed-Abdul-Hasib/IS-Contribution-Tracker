@@ -1,15 +1,20 @@
+
 """Secure Group Project Contribution Tracker."""
+
 import os
+
 from flask_wtf.csrf import CSRFProtect
 from flask import Flask, render_template
-from flask_login import LoginManager, login_required
+from flask_login import LoginManager, login_required, current_user
 from flask_sqlalchemy import SQLAlchemy
 
 from .config import Config, check_config
 from .security.headers import register_security_headers
+
 db = SQLAlchemy()
 login_manager = LoginManager()
 csrf = CSRFProtect()
+
 
 def create_app(config_class=Config):
     app = Flask(__name__, instance_relative_config=True)
@@ -24,23 +29,43 @@ def create_app(config_class=Config):
     login_manager.login_view = "auth.login"
     csrf.init_app(app)
     register_security_headers(app)
-    from . import models  # noqa: F401  (registers the tables)
-    from .auth import bp as auth_bp
 
+    from . import models
+    from .models import Membership, Task
+
+    from .auth import bp as auth_bp
     app.register_blueprint(auth_bp)
 
     from .contributions import bp as contributions_bp
-
     app.register_blueprint(contributions_bp)
 
-    from . import cli
+    from .groups import bp as groups_bp
+    app.register_blueprint(groups_bp)
 
+    from . import cli
     cli.register(app)
 
     @app.get("/")
     @login_required
     def index():
-        return render_template("dashboard.html")
+        # Find all groups the current user belongs to.
+        memberships = db.session.execute(
+            db.select(Membership).filter_by(user_id=current_user.id)
+        ).scalars().all()
+
+        groups = [membership.group for membership in memberships]
+
+        # Find tasks assigned specifically to the current user.
+        tasks = db.session.execute(
+            db.select(Task).filter_by(assigned_to=current_user.id)
+        ).scalars().all()
+
+        return render_template(
+            "dashboard.html",
+            groups=groups,
+            memberships=memberships,
+            tasks=tasks,
+        )
 
     @app.errorhandler(400)
     def bad_request(error):

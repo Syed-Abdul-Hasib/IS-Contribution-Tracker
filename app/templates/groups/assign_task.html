@@ -1,0 +1,63 @@
+
+{% extends "base.html" %}
+
+{% block title %}Assign Task - {{ group.name }}{% endblock %}
+
+{% block content %}
+
+<h1>Assign a Task</h1>
+<p>Group: {{ group.name }}</p>
+
+<form method="POST">
+    {{ form.hidden_tag() }}
+
+    <div>
+        {{ form.title.label }}
+        {{ form.title() }}
+        {% for error in form.title.errors %}
+            <p class="error">{{ error }}</p>
+        {% endfor %}
+    </div>
+
+    <div>
+        {{ form.description.label }}
+        {{ form.description() }}
+        {% for error in form.description.errors %}
+            <p class="error">{{ error }}</p>
+        {% endfor %}
+    </div>
+
+    <div>
+        {{ form.points.label }}
+        {{ form.points() }}
+        {% for error in form.points.errors %}
+            <p class="error">{{ error }}</p>
+        {% endfor %}
+    </div>
+
+    <div>
+        {{ form.deadline.label }}
+        {{ form.deadline() }}
+        {% for error in form.deadline.errors %}
+            <p class="error">{{ error }}</p>
+        {% endfor %}
+    </div>
+
+    <div>
+        {{ form.assigned_to.label }}
+        {{ form.assigned_to() }}
+        {% for error in form.assigned_to.errors %}
+            <p class="error">{{ error }}</p>
+        {% endfor %}
+    </div>
+
+    {{ form.submit() }}
+</form>
+
+<p>
+    <a href="{{ url_for('groups.detail', group_id=group.id) }}">
+        Back to Group
+    </a>
+</p>
+
+{% endblock %}
