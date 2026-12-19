@@ -1,0 +1,21 @@
+
+{% extends "base.html" %}
+
+{% block content %}
+<h1>Join a Group</h1>
+
+<form method="POST">
+    {{ form.hidden_tag() }}
+
+    <div>
+        {{ form.invite_code.label }}
+        {{ form.invite_code() }}
+        {% for error in form.invite_code.errors %}
+            <p class="error">{{ error }}</p>
+        {% endfor %}
+    </div>
+
+    {{ form.submit() }}
+</form>
+
+{% endblock %}

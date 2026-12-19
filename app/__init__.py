@@ -32,7 +32,9 @@ def create_app(config_class=Config):
     from .contributions import bp as contributions_bp
 
     app.register_blueprint(contributions_bp)
+    from .groups import bp as groups_bp
 
+    app.register_blueprint(groups_bp)
     from . import cli
 
     cli.register(app)
