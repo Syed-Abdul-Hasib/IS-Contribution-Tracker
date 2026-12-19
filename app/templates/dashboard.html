@@ -1,3 +1,4 @@
+
 {% extends "base.html" %}
 
 {% block title %}Dashboard - Contribution Tracker{% endblock %}
@@ -7,36 +8,50 @@
 <h1>Dashboard</h1>
 <p>Welcome to your Contribution Tracker!</p>
 
+<p>
+    <a href="{{ url_for('groups.create') }}">Create a Group</a>
+    |
+    <a href="{{ url_for('groups.join') }}">Join a Group</a>
+</p>
+
 <section class="dashboard-section">
     <h2>My Groups</h2>
 
-    <div class="dashboard-card">
-        <h3>Information Security Project</h3>
-        <p>Role: Member</p>
-        <p>Members: 4</p>
-    </div>
+    {% for membership in memberships %}
+        <div class="dashboard-card">
+            <h3>
+                <a href="{{ url_for('groups.detail', group_id=membership.group.id) }}">
+                    {{ membership.group.name }}
+                </a>
+            </h3>
 
-    <div class="dashboard-card">
-        <h3>DSA Project</h3>
-        <p>Role: Leader</p>
-        <p>Members: 3</p>
-    </div>
+            <p>Role: {{ membership.role }}</p>
+            <p>Members: {{ membership.group.memberships|length }}</p>
+        </div>
+    {% else %}
+        <p>You haven't joined any groups yet.</p>
+    {% endfor %}
 </section>
 
 <section class="dashboard-section">
     <h2>My Tasks</h2>
 
-    <div class="dashboard-card">
-        <h3>Complete Login Page</h3>
-        <p>Group: Information Security Project</p>
-        <p>Status: In Progress</p>
-    </div>
+    {% for task in tasks %}
+        <div class="dashboard-card">
+            <h3>{{ task.title }}</h3>
 
-    <div class="dashboard-card">
-        <h3>Implement Graph Traversal</h3>
-        <p>Group: DSA Project</p>
-        <p>Status: Pending</p>
-    </div>
+            <p>Group: {{ task.group.name }}</p>
+            <p>Status: {{ task.status }}</p>
+            <p>Difficulty points: {{ task.points }}</p>
+
+            <p>
+                Deadline:
+                {{ task.deadline.strftime("%Y-%m-%d %H:%M") if task.deadline else "No deadline" }}
+            </p>
+        </div>
+    {% else %}
+        <p>No tasks have been assigned to you yet.</p>
+    {% endfor %}
 </section>
 
 {% endblock %}

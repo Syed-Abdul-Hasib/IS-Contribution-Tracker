@@ -3,16 +3,16 @@
 
 import secrets
 
-from flask import flash, redirect, render_template, url_for
+from flask import abort, flash, g, redirect, render_template, url_for
 from flask_login import current_user, login_required
 from sqlalchemy.exc import IntegrityError
 
 from .. import db
-from ..models import Group, Membership
+from ..models import Group, Membership, Task
 from ..security.audit import log_event
+from ..security.guard import group_member_required, role_required
 from . import bp
-from .forms import CreateGroupForm, JoinGroupForm
-
+from .forms import CreateGroupForm, JoinGroupForm, AssignTaskForm
 
 @bp.route("/create", methods=["GET", "POST"])
 @login_required
@@ -132,3 +132,84 @@ def join():
         return redirect(url_for("index"))
 
     return render_template("groups/join.html", form=form)
+@bp.get("/<int:group_id>")
+@group_member_required
+def detail(group_id):
+    group = db.session.get(Group, group_id)
+
+    if group is None:
+        abort(404)
+
+    return render_template(
+        "groups/detail.html",
+        group=group,
+        membership=g.membership,
+    )
+
+@bp.route("/<int:group_id>/tasks/assign", methods=["GET", "POST"])
+@role_required("leader")
+def assign_task(group_id):
+    group = db.session.get(Group, group_id)
+
+    if group is None:
+        abort(404)
+
+    form = AssignTaskForm()
+
+    # Only allow assignment to actual group members.
+    eligible_members = [
+        membership
+        for membership in group.memberships
+        if membership.role in ("leader", "member")
+    ]
+
+    form.assigned_to.choices = [
+        (membership.user.id, membership.user.username)
+        for membership in eligible_members
+    ]
+
+    if form.validate_on_submit():
+        # Check that the selected user belongs to this group.
+        member_ids = {membership.user.id for membership in eligible_members}
+
+        if form.assigned_to.data not in member_ids:
+            abort(403)
+
+        task = Task(
+            group_id=group.id,
+            title=form.title.data.strip(),
+            description=form.description.data or "",
+            points=form.points.data,
+            deadline=form.deadline.data,
+            assigned_to=form.assigned_to.data,
+            created_by=current_user.id,
+        )
+
+        db.session.add(task)
+
+        try:
+            db.session.commit()
+        except IntegrityError:
+            db.session.rollback()
+            flash("Could not assign the task. Please try again.", "error")
+            return render_template(
+                "groups/assign_task.html",
+                form=form,
+                group=group,
+            )
+
+        log_event(
+            "task_assigned",
+            details=f"Task {task.id} created in group {group.id}",
+            user_id=current_user.id,
+            group_id=group.id,
+        )
+
+        flash("Task assigned successfully!", "success")
+        return redirect(url_for("groups.detail", group_id=group.id))
+
+    return render_template(
+        "groups/assign_task.html",
+        form=form,
+        group=group,
+    )
