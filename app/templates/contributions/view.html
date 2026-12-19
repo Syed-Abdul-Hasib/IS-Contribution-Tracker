@@ -15,6 +15,9 @@
         <p>Saved {{ item.version.created_at.strftime("%Y-%m-%d %H:%M") }} UTC</p>
         <p>Integrity: {{ "signature valid" if item.valid else "SIGNATURE FAILED, this version was changed outside the app" }}</p>
         {% if item.note %}<p>Private note: {{ item.note }}</p>{% endif %}
+        {% for file in item.version.files %}
+        <p>Evidence: {{ file.original_name }} ({{ (file.size / 1024) | round(1) }} KB, SHA-256 {{ file.sha256[:12] }}…)</p>
+        {% endfor %}
     </div>
     {% endfor %}
 </section>

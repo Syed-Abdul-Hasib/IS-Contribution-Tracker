@@ -1,7 +1,48 @@
-"""Encryption and signing for contributions."""
+"""Encryption, signing and file storage for contributions."""
+import os
+import secrets
+
+from flask import current_app
+from werkzeug.utils import secure_filename
+
 from .. import db
-from ..models import ContributionVersion, utcnow
+from ..models import ContributionVersion, EvidenceFile, utcnow
 from ..security import crypto
+
+MAX_FILE_SIZE = 5 * 1024 * 1024  # 5 MB
+
+
+def _is_text(data):
+    if b"\x00" in data:
+        return False
+    try:
+        data.decode("utf-8")
+    except UnicodeDecodeError:
+        return False
+    return True
+
+
+def _is_zip(data):
+    return data.startswith(b"PK\x03\x04")
+
+
+# extension -> (MIME type sent on download, check on the file's first bytes)
+ALLOWED_FILES = {
+    "pdf": ("application/pdf", lambda d: d.startswith(b"%PDF-")),
+    "png": ("image/png", lambda d: d.startswith(b"\x89PNG\r\n\x1a\n")),
+    "jpg": ("image/jpeg", lambda d: d.startswith(b"\xff\xd8\xff")),
+    "jpeg": ("image/jpeg", lambda d: d.startswith(b"\xff\xd8\xff")),
+    "txt": ("text/plain", _is_text),
+    "md": ("text/markdown", _is_text),
+    "zip": ("application/zip", _is_zip),
+    "docx": ("application/vnd.openxmlformats-officedocument.wordprocessingml.document", _is_zip),
+    "pptx": ("application/vnd.openxmlformats-officedocument.presentationml.presentation", _is_zip),
+    "xlsx": ("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", _is_zip),
+}
+
+
+class UploadError(Exception):
+    """The uploaded file is not allowed. The message is safe to show."""
 
 
 def note_aad(contribution_id, number):
@@ -20,6 +61,8 @@ def version_record(version):
         "summary": version.summary,
         "note_encrypted": version.note_encrypted,
         "created_at": version.created_at,
+        # The file hashes are signed too, so swapping a hash in the database shows.
+        "files": sorted([f.stored_name, f.sha256, f.size] for f in version.files),
     }
 
 
@@ -64,3 +107,60 @@ def read_note(version):
         )
     except crypto.CryptoError:
         return None
+
+
+def read_upload(storage):
+    """Check an uploaded file. Returns (safe name, bytes, MIME type)."""
+    name = secure_filename(storage.filename or "")
+    extension = name.rsplit(".", 1)[-1].lower() if "." in name else ""
+    if extension not in ALLOWED_FILES:
+        raise UploadError("That file type is not allowed.")
+
+    data = storage.read(MAX_FILE_SIZE + 1)
+    if not data:
+        raise UploadError("The file is empty.")
+    if len(data) > MAX_FILE_SIZE:
+        raise UploadError("The file is larger than 5 MB.")
+
+    mime_type, looks_right = ALLOWED_FILES[extension]
+    # Check the contents, not just the name: a renamed .exe is refused.
+    if not looks_right(data):
+        raise UploadError("The file's contents do not match its type.")
+    return name, data, mime_type
+
+
+def evidence_path(stored_name):
+    return os.path.join(current_app.config["UPLOAD_FOLDER"], stored_name)
+
+
+def store_evidence(version, name, data, mime_type):
+    """Encrypt the file to disk under a random name and add its row.
+
+    Returns the path written, so the caller can delete it if the database
+    transaction fails.
+    """
+    stored_name = secrets.token_hex(16)
+    path = evidence_path(stored_name)
+    blob = crypto.encrypt(data, aad=stored_name.encode())
+    with open(path, "xb") as f:  # "x": never overwrite an existing file
+        f.write(blob)
+    db.session.add(
+        EvidenceFile(
+            version=version,
+            original_name=name,
+            stored_name=stored_name,
+            sha256=crypto.sha256_bytes(data),  # hash of the original, checked on download
+            size=len(data),
+            mime_type=mime_type,
+            uploaded_at=utcnow(),
+        )
+    )
+    return path
+
+
+def remove_files(paths):
+    for path in paths:
+        try:
+            os.remove(path)
+        except OSError:
+            pass

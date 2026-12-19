@@ -7,7 +7,7 @@
     <h1>{{ heading }}</h1>
     <p>Task: {{ task.title }}</p>
 
-    <form method="POST">
+    <form method="POST" enctype="multipart/form-data">
         {{ form.hidden_tag() }}
 
         <div class="form-group">
@@ -20,6 +20,12 @@
             {{ form.note.label }}
             {{ form.note(rows=5) }}
             {% for error in form.note.errors %}<small>{{ error }}</small>{% endfor %}
+        </div>
+
+        <div class="form-group">
+            {{ form.evidence.label }}
+            {{ form.evidence() }}
+            {% for error in form.evidence.errors %}<small>{{ error }}</small>{% endfor %}
         </div>
 
         {{ form.submit(class="btn") }}

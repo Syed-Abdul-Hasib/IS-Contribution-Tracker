@@ -138,3 +138,73 @@ def test_anonymous_is_sent_to_login(app):
     r = app.test_client().get("/groups/1/tasks/1/contribute")
     assert r.status_code == 302
     assert "/auth/login" in r.headers["Location"]
+
+
+# ---------------------------------------------------------------- task 2
+PDF = b"%PDF-1.4 evidence of my work"
+
+
+def upload(name, data):
+    import io
+
+    return {"evidence": (io.BytesIO(data), name)}
+
+
+def test_upload_is_hashed_and_encrypted_on_disk(app, alice):
+    import hashlib
+    import os
+
+    assert contribute(alice, **upload("report.pdf", PDF)).status_code == 302
+    version = only_version(app)
+    with app.app_context():
+        version = db.session.get(ContributionVersion, version.id)
+        (evidence,) = version.files
+        assert evidence.original_name == "report.pdf"
+        assert evidence.sha256 == hashlib.sha256(PDF).hexdigest()
+        assert evidence.stored_name != "report.pdf"
+        path = os.path.join(app.config["UPLOAD_FOLDER"], evidence.stored_name)
+        with open(path, "rb") as f:
+            on_disk = f.read()
+        assert b"evidence of my work" not in on_disk
+        assert verify_version(version)
+
+
+def test_uploads_are_outside_static(app):
+    import os
+
+    assert not os.path.abspath(app.config["UPLOAD_FOLDER"]).startswith(
+        os.path.abspath(app.static_folder)
+    )
+
+
+@pytest.mark.parametrize(
+    "name, data",
+    [
+        ("virus.exe", b"MZ\x90\x00"),            # type not on the list
+        ("virus.pdf", b"MZ\x90\x00"),            # .exe renamed to .pdf
+        ("photo.png", b"not really a png"),      # contents don't match
+        ("notes.txt", b"\x00\x01binary"),        # binary pretending to be text
+        ("empty.pdf", b""),                      # empty
+        ("big.pdf", b"%PDF-" + b"x" * (5 * 1024 * 1024)),  # over 5 MB
+    ],
+)
+def test_bad_uploads_are_refused(app, alice, name, data):
+    import os
+
+    assert contribute(alice, **upload(name, data)).status_code == 400
+    with app.app_context():
+        assert db.session.query(Contribution).count() == 0
+    folder = app.config["UPLOAD_FOLDER"]
+    assert not os.path.isdir(folder) or os.listdir(folder) == []
+
+
+def test_path_in_file_name_is_stripped(app, alice):
+    contribute(alice, **upload("../../etc/report.pdf", PDF))
+    with app.app_context():
+        version = db.session.execute(db.select(ContributionVersion)).scalar_one()
+        assert version.files[0].original_name == "etc_report.pdf"
+
+
+def test_request_over_10_mb_is_refused(app, alice):
+    r = contribute(alice, **upload("huge.pdf", b"%PDF-" + b"x" * (11 * 1024 * 1024)))
+    assert r.status_code == 413
