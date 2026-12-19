@@ -208,3 +208,73 @@ def test_path_in_file_name_is_stripped(app, alice):
 def test_request_over_10_mb_is_refused(app, alice):
     r = contribute(alice, **upload("huge.pdf", b"%PDF-" + b"x" * (11 * 1024 * 1024)))
     assert r.status_code == 413
+
+
+# ---------------------------------------------------------------- task 3
+def test_edit_adds_a_version_and_keeps_the_old_one(app, alice):
+    contribute(alice, summary="first try", note="note one")
+    r = alice.post(
+        "/groups/1/contributions/1/edit",
+        data={"summary": "second try", "note": "note two"},
+        content_type="multipart/form-data",
+    )
+    assert r.status_code == 302
+    with app.app_context():
+        versions = db.session.execute(
+            db.select(ContributionVersion).order_by(ContributionVersion.number)
+        ).scalars().all()
+        assert [v.summary for v in versions] == ["first try", "second try"]
+        assert all(verify_version(v) for v in versions)
+    page = alice.get("/groups/1/contributions/1").get_data(as_text=True)
+    assert "Version 2" in page and "Version 1" in page
+
+
+def test_edit_form_is_prefilled(app, alice):
+    contribute(alice, summary="first try", note="note one")
+    page = alice.get("/groups/1/contributions/1/edit").get_data(as_text=True)
+    assert "first try" in page and "note one" in page
+
+
+def test_other_member_cannot_edit(app, alice):
+    contribute(alice)
+    for name in ("bob", "leader", "instructor"):
+        client = app.test_client()
+        login(app, client, name)
+        r = client.post("/groups/1/contributions/1/edit", data={"summary": "mine now"})
+        assert r.status_code == 403, name
+    with app.app_context():
+        assert db.session.query(ContributionVersion).count() == 1
+
+
+def test_outsider_cannot_edit(app, alice):
+    contribute(alice)
+    client = app.test_client()
+    login(app, client, "outsider")
+    r = client.post("/groups/2/contributions/1/edit", data={"summary": "x"})
+    assert r.status_code == 404  # another group's record looks missing
+
+
+def test_tampered_record_cannot_be_edited(app, alice):
+    contribute(alice, summary="real work")
+    with app.app_context():
+        # Change the row behind the app's back, as an attacker with the DB file would.
+        db.session.execute(db.text("UPDATE contribution_versions SET summary = 'fake'"))
+        db.session.commit()
+    r = alice.post("/groups/1/contributions/1/edit", data={"summary": "cover it up"})
+    assert r.status_code == 302
+    with app.app_context():
+        assert db.session.query(ContributionVersion).count() == 1
+    page = alice.get("/groups/1/contributions/1").get_data(as_text=True)
+    assert "SIGNATURE FAILED" in page
+
+
+def test_failed_edit_saves_nothing(app, alice):
+    contribute(alice)
+    r = alice.post(
+        "/groups/1/contributions/1/edit",
+        data={"summary": "second", **upload("virus.exe", b"MZ")},
+        content_type="multipart/form-data",
+    )
+    assert r.status_code == 400
+    with app.app_context():
+        assert db.session.query(ContributionVersion).count() == 1

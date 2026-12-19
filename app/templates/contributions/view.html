@@ -5,6 +5,9 @@
 {% block content %}
 <h1>{{ contribution.task.title }}</h1>
 <p>By {{ contribution.user.username }}</p>
+{% if is_owner %}
+<p><a class="btn" href="{{ url_for('contributions.edit', group_id=group_id, contribution_id=contribution.id) }}">Edit (saves a new version)</a></p>
+{% endif %}
 
 <section class="dashboard-section">
     <h2>Versions</h2>

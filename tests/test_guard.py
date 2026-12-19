@@ -43,7 +43,7 @@ def app(tmp_path):
     def report(group_id):
         return "ok"
 
-    @app.post("/groups/<int:group_id>/contributions/<int:contribution_id>/edit")
+    @app.post("/groups/<int:group_id>/contributions/<int:contribution_id>/guard-test")
     @owner_required(get_contribution, "contribution_id")
     def edit(group_id, contribution_id):
         return jsonify(id=g.object.id)
@@ -167,7 +167,7 @@ def test_role_required_needs_a_role():
 
 # ---- ownership check -----------------------------------------------------
 def edit_url(app, group, contribution):
-    return f"/groups/{app.ids[group]}/contributions/{app.ids[contribution]}/edit"
+    return f"/groups/{app.ids[group]}/contributions/{app.ids[contribution]}/guard-test"
 
 
 def test_author_can_edit_own_contribution(app):
@@ -201,7 +201,7 @@ def test_group_id_in_url_cannot_be_swapped_to_reach_another_group(app, denied):
 
 
 def test_missing_contribution_gives_404(app):
-    resp = client_for(app, "alice").post(f"/groups/{app.ids['g1']}/contributions/99999/edit")
+    resp = client_for(app, "alice").post(f"/groups/{app.ids['g1']}/contributions/99999/guard-test")
     assert resp.status_code == 404
 
 

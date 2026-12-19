@@ -1,11 +1,19 @@
-"""Log work on a task and view it."""
-from flask import abort, flash, redirect, render_template, request, url_for
+"""Log work on a task, view it and edit it."""
+from flask import abort, flash, g, redirect, render_template, request, url_for
 from flask_login import current_user
 
 from .. import db
 from ..models import Contribution
 from ..security.audit import log_event
-from ..security.guard import get_contribution, get_task, group_member_required, role_required
+from sqlalchemy.exc import IntegrityError
+
+from ..security.guard import (
+    get_contribution,
+    get_task,
+    group_member_required,
+    owner_required,
+    role_required,
+)
 from . import bp
 from .forms import ContributionForm
 from .service import (
@@ -93,3 +101,79 @@ def view(group_id, contribution_id):
         is_owner=is_owner,
         group_id=group_id,
     )
+
+
+@bp.route("/contributions/<int:contribution_id>/edit", methods=["GET", "POST"])
+@owner_required(get_contribution, "contribution_id")
+def edit(group_id, contribution_id):
+    """Save the edit as a new version. Old versions are never changed."""
+    contribution = g.object
+    back = url_for("contributions.view", group_id=group_id, contribution_id=contribution.id)
+    if g.membership.role == "instructor":
+        abort(403)
+
+    # Check the history first: never build on a record changed outside the app.
+    if not all(verify_version(version) for version in contribution.versions):
+        log_event(
+            "tamper_detected",
+            details=f"contribution {contribution.id} failed its HMAC check on edit",
+            user_id=current_user.id,
+            group_id=group_id,
+        )
+        flash(
+            "This contribution failed its integrity check, so it cannot be edited. "
+            "The problem has been logged.",
+            "error",
+        )
+        return redirect(back)
+
+    if not contribution.versions:
+        abort(404)
+    latest = contribution.versions[-1]
+    form = ContributionForm()
+    if request.method == "GET":
+        form.summary.data = latest.summary
+        form.note.data = read_note(latest) or ""
+
+    if form.validate_on_submit():
+        try:
+            upload = read_upload(form.evidence.data) if form.evidence.data else None
+        except UploadError as error:
+            form.evidence.errors.append(str(error))
+            return render_template(
+                "contributions/form.html", form=form, task=contribution.task,
+                heading="Edit your work",
+            ), 400
+
+        # New version, its file and its signature are saved together or not at all.
+        written = []
+        try:
+            version = new_version(contribution, form.summary.data.strip(), form.note.data)
+            if upload:
+                written.append(store_evidence(version, *upload))
+            sign_version(version)
+            db.session.commit()
+        except IntegrityError:
+            # Someone saved a version with the same number at the same moment.
+            db.session.rollback()
+            remove_files(written)
+            flash("Someone saved at the same time. Please try again.", "error")
+            return redirect(back)
+        except Exception:
+            db.session.rollback()
+            remove_files(written)
+            raise
+
+        log_event(
+            "contribution_edited",
+            details=f"contribution {contribution.id} version {version.number}",
+            user_id=current_user.id,
+            group_id=group_id,
+        )
+        flash(f"Saved as version {version.number}. Earlier versions are kept.", "success")
+        return redirect(back)
+
+    status = 400 if request.method == "POST" else 200
+    return render_template(
+        "contributions/form.html", form=form, task=contribution.task, heading="Edit your work"
+    ), status
