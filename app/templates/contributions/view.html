@@ -19,7 +19,7 @@
         <p>Integrity: {{ "signature valid" if item.valid else "SIGNATURE FAILED, this version was changed outside the app" }}</p>
         {% if item.note %}<p>Private note: {{ item.note }}</p>{% endif %}
         {% for file in item.version.files %}
-        <p>Evidence: {{ file.original_name }} ({{ (file.size / 1024) | round(1) }} KB, SHA-256 {{ file.sha256[:12] }}…)</p>
+        <p>Evidence: <a href="{{ url_for('contributions.download', group_id=group_id, file_id=file.id) }}">{{ file.original_name }}</a> ({{ (file.size / 1024) | round(1) }} KB, SHA-256 {{ file.sha256[:12] }}…)</p>
         {% endfor %}
     </div>
     {% endfor %}

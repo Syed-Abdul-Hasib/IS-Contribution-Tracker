@@ -6,7 +6,7 @@ from flask import current_app
 from werkzeug.utils import secure_filename
 
 from .. import db
-from ..models import ContributionVersion, EvidenceFile, utcnow
+from ..models import Contribution, ContributionVersion, EvidenceFile, Task, utcnow
 from ..security import crypto
 
 MAX_FILE_SIZE = 5 * 1024 * 1024  # 5 MB
@@ -164,3 +164,31 @@ def remove_files(paths):
             os.remove(path)
         except OSError:
             pass
+
+
+def get_evidence(group_id, file_id):
+    """An evidence file, only if it belongs to a task in this group."""
+    return db.session.execute(
+        db.select(EvidenceFile)
+        .join(ContributionVersion, EvidenceFile.version_id == ContributionVersion.id)
+        .join(Contribution, ContributionVersion.contribution_id == Contribution.id)
+        .join(Task, Contribution.task_id == Task.id)
+        .where(EvidenceFile.id == file_id, Task.group_id == group_id)
+    ).scalar_one_or_none()
+
+
+def open_evidence(evidence):
+    """Decrypt a stored file and check it. Returns the bytes, or None if
+    the file is missing, was replaced, or its hash or signature does not match."""
+    try:
+        with open(evidence_path(evidence.stored_name), "rb") as f:
+            blob = f.read()
+        data = crypto.decrypt(blob, aad=evidence.stored_name.encode())
+    except (OSError, crypto.CryptoError):
+        return None
+    if crypto.sha256_bytes(data) != evidence.sha256:
+        return None
+    # The hash in the database is itself covered by the version's signature.
+    if not verify_version(evidence.version):
+        return None
+    return data

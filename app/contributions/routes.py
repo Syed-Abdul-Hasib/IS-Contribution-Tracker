@@ -1,5 +1,7 @@
-"""Log work on a task, view it and edit it."""
-from flask import abort, flash, g, redirect, render_template, request, url_for
+"""Log work on a task, view it, edit it and download its evidence."""
+import io
+
+from flask import abort, flash, g, redirect, render_template, request, send_file, url_for
 from flask_login import current_user
 
 from .. import db
@@ -18,7 +20,9 @@ from . import bp
 from .forms import ContributionForm
 from .service import (
     UploadError,
+    get_evidence,
     new_version,
+    open_evidence,
     read_note,
     read_upload,
     remove_files,
@@ -177,3 +181,44 @@ def edit(group_id, contribution_id):
     return render_template(
         "contributions/form.html", form=form, task=contribution.task, heading="Edit your work"
     ), status
+
+
+@bp.get("/evidence/<int:file_id>")
+@group_member_required
+def download(group_id, file_id):
+    """Send a file only to group members, and only if it is unchanged."""
+    evidence = get_evidence(group_id, file_id)
+    if evidence is None:
+        abort(404)
+
+    contribution = evidence.version.contribution
+    data = open_evidence(evidence)
+    if data is None:
+        log_event(
+            "tamper_detected",
+            details=f"evidence file {evidence.id} failed its integrity check",
+            user_id=current_user.id,
+            group_id=group_id,
+        )
+        flash(
+            "This file failed its integrity check, so it was not sent. "
+            "The problem has been logged.",
+            "error",
+        )
+        return redirect(
+            url_for("contributions.view", group_id=group_id, contribution_id=contribution.id)
+        )
+
+    log_event(
+        "evidence_downloaded",
+        details=f"evidence file {evidence.id}",
+        user_id=current_user.id,
+        group_id=group_id,
+    )
+    return send_file(
+        io.BytesIO(data),
+        mimetype=evidence.mime_type,
+        as_attachment=True,  # never shown inline, so an uploaded file can't run as a page
+        download_name=evidence.original_name,
+        max_age=0,
+    )

@@ -278,3 +278,91 @@ def test_failed_edit_saves_nothing(app, alice):
     assert r.status_code == 400
     with app.app_context():
         assert db.session.query(ContributionVersion).count() == 1
+
+
+# ---------------------------------------------------------------- task 4
+def stored_file(app):
+    import os
+
+    with app.app_context():
+        version = db.session.execute(db.select(ContributionVersion)).scalar_one()
+        evidence = version.files[0]
+        return evidence.id, os.path.join(app.config["UPLOAD_FOLDER"], evidence.stored_name)
+
+
+def test_group_members_can_download(app, alice):
+    contribute(alice, **upload("report.pdf", PDF))
+    file_id, _ = stored_file(app)
+    for name in ("alice", "bob", "leader", "instructor"):
+        client = app.test_client()
+        login(app, client, name)
+        r = client.get(f"/groups/1/evidence/{file_id}")
+        assert r.status_code == 200, name
+        assert r.data == PDF
+        assert r.headers["Content-Type"] == "application/pdf"
+        assert "attachment" in r.headers["Content-Disposition"]
+        assert "report.pdf" in r.headers["Content-Disposition"]
+
+
+def test_outsider_cannot_download(app, alice):
+    contribute(alice, **upload("report.pdf", PDF))
+    file_id, _ = stored_file(app)
+    client = app.test_client()
+    login(app, client, "outsider")
+    assert client.get(f"/groups/1/evidence/{file_id}").status_code == 403
+    assert client.get(f"/groups/2/evidence/{file_id}").status_code == 404
+    assert app.test_client().get(f"/groups/1/evidence/{file_id}").status_code == 302
+
+
+def test_swapped_file_is_refused(app, alice):
+    from app.security import crypto
+
+    contribute(alice, **upload("report.pdf", PDF))
+    file_id, path = stored_file(app)
+    # Replace the file on disk with another valid-looking encrypted file.
+    with open(path, "wb") as f:
+        f.write(crypto.encrypt(b"%PDF-1.4 fake", key=bytes.fromhex("11" * 32)))
+    r = alice.get(f"/groups/1/evidence/{file_id}")
+    assert r.status_code == 302
+    assert b"fake" not in r.data
+
+
+def test_changed_byte_on_disk_is_refused(app, alice):
+    contribute(alice, **upload("report.pdf", PDF))
+    file_id, path = stored_file(app)
+    with open(path, "r+b") as f:
+        f.seek(20)
+        byte = f.read(1)
+        f.seek(20)
+        f.write(bytes([byte[0] ^ 1]))
+    assert alice.get(f"/groups/1/evidence/{file_id}").status_code == 302
+
+
+def test_missing_file_is_refused(app, alice):
+    import os
+
+    contribute(alice, **upload("report.pdf", PDF))
+    file_id, path = stored_file(app)
+    os.remove(path)
+    assert alice.get(f"/groups/1/evidence/{file_id}").status_code == 302
+
+
+def test_hash_changed_in_database_is_refused(app, alice):
+    import hashlib
+
+    contribute(alice, **upload("report.pdf", PDF))
+    file_id, path = stored_file(app)
+    fake = b"%PDF-1.4 fake"
+    from app.security import crypto
+
+    with app.app_context():
+        evidence = db.session.execute(db.select(ContributionVersion)).scalar_one().files[0]
+        with open(path, "wb") as f:
+            f.write(crypto.encrypt(fake, aad=evidence.stored_name.encode()))
+        # Attacker updates the hash too, but cannot update the HMAC signature.
+        db.session.execute(
+            db.text("UPDATE evidence_files SET sha256 = :h"),
+            {"h": hashlib.sha256(fake).hexdigest()},
+        )
+        db.session.commit()
+    assert alice.get(f"/groups/1/evidence/{file_id}").status_code == 302
