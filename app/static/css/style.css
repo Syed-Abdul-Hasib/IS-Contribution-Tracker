@@ -141,3 +141,132 @@ footer {
     margin: 5px 0;
     color: #555;
 }
+
+/* Text areas and file inputs match the other fields */
+.form-group input {
+    font: inherit;
+}
+
+.form-group textarea {
+    width: 100%;
+    padding: 11px;
+    border: 1px solid #ccc;
+    border-radius: 5px;
+    font: inherit;
+    resize: vertical;
+}
+
+.form-group input[type="file"] {
+    padding: 8px;
+    background: #fff;
+}
+
+.form-group small {
+    display: block;
+    margin-top: 5px;
+    color: #b91c1c;
+}
+
+.form-group small.hint {
+    color: #666;
+}
+
+.form-task {
+    margin-bottom: 20px;
+    color: #555;
+}
+
+/* Buttons: readable text, and links styled as buttons are not underlined */
+button,
+.btn {
+    font: inherit;
+    font-size: 15px;
+}
+
+a.btn {
+    display: inline-block;
+    text-decoration: none;
+}
+
+/* Flash messages: errors red, success green */
+.flash-message.error {
+    background-color: #fee2e2;
+    color: #991b1b;
+}
+
+.flash-message.success {
+    background-color: #dcfce7;
+    color: #166534;
+}
+
+/* Contribution page */
+.back-link {
+    margin-bottom: 15px;
+}
+
+.back-link a {
+    color: #2563eb;
+    text-decoration: none;
+}
+
+.page-header {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 15px;
+}
+
+.meta {
+    color: #777;
+    font-size: 14px;
+}
+
+.version-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 10px;
+}
+
+.version-header h3 {
+    margin-bottom: 0;
+}
+
+.dashboard-card p.summary {
+    color: #222;
+    font-size: 17px;
+}
+
+.badge {
+    display: inline-block;
+    padding: 3px 10px;
+    border-radius: 999px;
+    font-size: 13px;
+    font-weight: bold;
+}
+
+.badge-ok {
+    background-color: #dcfce7;
+    color: #166534;
+}
+
+.badge-bad {
+    background-color: #fee2e2;
+    color: #991b1b;
+}
+
+.version-card.tampered {
+    border: 2px solid #dc2626;
+}
+
+.note {
+    background-color: #f8fafc;
+    border-left: 3px solid #2563eb;
+    padding: 8px 12px;
+}
+
+.evidence a {
+    color: #2563eb;
+}

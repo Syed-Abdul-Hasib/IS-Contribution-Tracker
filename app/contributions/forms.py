@@ -14,5 +14,5 @@ class ContributionForm(FlaskForm):
         validators=[Optional(), Length(max=5000)],
     )
     # Checked in service.read_upload: type, contents and size.
-    evidence = FileField("Evidence file (optional): pdf, png, jpg, txt, md, zip, docx, pptx, xlsx")
+    evidence = FileField("Evidence file (optional)")
     submit = SubmitField("Save")

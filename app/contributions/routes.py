@@ -149,6 +149,15 @@ def edit(group_id, contribution_id):
                 heading="Edit your work",
             ), 400
 
+        # Saving without changing anything would only add a copy to the history.
+        if (
+            upload is None
+            and form.summary.data.strip() == latest.summary
+            and (form.note.data or "") == (read_note(latest) or "")
+        ):
+            flash("Nothing changed, so no new version was saved.", "info")
+            return redirect(back)
+
         # New version, its file and its signature are saved together or not at all.
         written = []
         try:

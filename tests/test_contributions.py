@@ -366,3 +366,15 @@ def test_hash_changed_in_database_is_refused(app, alice):
         )
         db.session.commit()
     assert alice.get(f"/groups/1/evidence/{file_id}").status_code == 302
+
+
+def test_saving_without_changes_adds_no_version(app, alice):
+    contribute(alice, summary="first try", note="note one")
+    r = alice.post(
+        "/groups/1/contributions/1/edit",
+        data={"summary": "first try", "note": "note one"},
+        content_type="multipart/form-data",
+    )
+    assert r.status_code == 302
+    with app.app_context():
+        assert db.session.query(ContributionVersion).count() == 1
