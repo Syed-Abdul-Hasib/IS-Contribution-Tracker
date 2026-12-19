@@ -206,7 +206,7 @@ def test_missing_contribution_gives_404(app):
 
 
 def test_anonymous_cannot_edit(app):
-    assert client_for(app).post(edit_url(app, "g1", "c_alice")).status_code == 302
+    assert client_for(app).post(edit_url(app, "g1", "c_alice")).status_code == 401
 
 
 # ---- scoped lookups ------------------------------------------------------
