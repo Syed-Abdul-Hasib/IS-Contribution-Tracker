@@ -1,0 +1,6 @@
+{% extends "base.html" %}
+{% block title %}Login required{% endblock %}
+{% block content %}
+<h1>401 - Login required</h1>
+<p>Please <a href="{{ url_for('auth.login') }}">log in</a> to continue.</p>
+{% endblock %}
