@@ -1,5 +1,6 @@
 """App settings. Secrets come from the .env file, never from the code."""
 import os
+from datetime import timedelta
 
 from dotenv import load_dotenv
 
@@ -24,6 +25,30 @@ class Config:
 
     UPLOAD_FOLDER = os.environ.get("UPLOAD_FOLDER", os.path.join(BASE_DIR, "uploads"))
     MAX_CONTENT_LENGTH = 10 * 1024 * 1024  # 10 MB per request
+
+    # Session cookie: sent only over HTTPS, hidden from JavaScript, and not sent
+    # on cross-site requests. For plain-http local testing set COOKIE_SECURE=0.
+    SESSION_COOKIE_SECURE = os.environ.get("COOKIE_SECURE", "1") != "0"
+    SESSION_COOKIE_HTTPONLY = True
+    SESSION_COOKIE_SAMESITE = "Lax"
+    REMEMBER_COOKIE_SECURE = SESSION_COOKIE_SECURE
+    REMEMBER_COOKIE_HTTPONLY = True
+    REMEMBER_COOKIE_SAMESITE = "Lax"
+    # Idle timeout: every request renews it; 30 quiet minutes ends the session.
+    PERMANENT_SESSION_LIFETIME = timedelta(minutes=30)
+
+    # Login lockout: after LOCKOUT_THRESHOLD wrong passwords the account is
+    # locked for LOCKOUT_BASE_SECONDS, doubling with each further failure
+    # (never more than LOCKOUT_MAX_SECONDS).
+    LOCKOUT_THRESHOLD = 5
+    LOCKOUT_BASE_SECONDS = 60
+    LOCKOUT_MAX_SECONDS = 30 * 60
+
+    # Flask-Limiter on /auth/login (per IP address). The counters live in
+    # memory, so they reset when the server restarts.
+    RATELIMIT_ENABLED = True
+    RATELIMIT_STORAGE_URI = "memory://"
+    LOGIN_RATE_LIMIT = "10 per minute"
 
 
 def check_config(config):
