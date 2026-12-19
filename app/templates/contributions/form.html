@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+
+{% block title %}{{ heading }} - Contribution Tracker{% endblock %}
+
+{% block content %}
+<div class="form-container">
+    <h1>{{ heading }}</h1>
+    <p>Task: {{ task.title }}</p>
+
+    <form method="POST">
+        {{ form.hidden_tag() }}
+
+        <div class="form-group">
+            {{ form.summary.label }}
+            {{ form.summary() }}
+            {% for error in form.summary.errors %}<small>{{ error }}</small>{% endfor %}
+        </div>
+
+        <div class="form-group">
+            {{ form.note.label }}
+            {{ form.note(rows=5) }}
+            {% for error in form.note.errors %}<small>{{ error }}</small>{% endfor %}
+        </div>
+
+        {{ form.submit(class="btn") }}
+    </form>
+</div>
+{% endblock %}

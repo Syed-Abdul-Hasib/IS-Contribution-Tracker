@@ -29,6 +29,10 @@ def create_app(config_class=Config):
 
     app.register_blueprint(auth_bp)
 
+    from .contributions import bp as contributions_bp
+
+    app.register_blueprint(contributions_bp)
+
     from . import cli
 
     cli.register(app)

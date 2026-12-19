@@ -130,6 +130,8 @@ class ContributionVersion(db.Model):
     # Private note, AES-256-GCM: nonce + ciphertext + tag.
     note_encrypted = db.Column(db.LargeBinary)
     created_at = db.Column(db.DateTime, nullable=False, default=utcnow)
+    # HMAC-SHA256 of the version's fields, so a change made outside the app shows.
+    signature = db.Column(db.String(64), nullable=False)
 
     contribution = db.relationship("Contribution", back_populates="versions")
     files = db.relationship("EvidenceFile", back_populates="version")

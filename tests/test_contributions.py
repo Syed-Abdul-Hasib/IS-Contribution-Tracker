@@ -1,0 +1,140 @@
+"""Tests for logging, editing and evidence files (turn 4)."""
+import pytest
+
+from app import create_app, db
+from app.config import Config
+from app.contributions.service import verify_version
+from app.models import Contribution, ContributionVersion, Group, Membership, Task, User
+
+
+class TestConfig(Config):
+    TESTING = True
+    SECRET_KEY = "test-secret"
+    AES_KEY = "11" * 32
+    HMAC_KEY = "22" * 32
+    SQLALCHEMY_DATABASE_URI = "sqlite://"
+    WTF_CSRF_ENABLED = False
+
+
+@pytest.fixture
+def app(tmp_path):
+    TestConfig.UPLOAD_FOLDER = str(tmp_path / "uploads")
+    app = create_app(TestConfig)
+    with app.app_context():
+        db.create_all()
+        users = {}
+        for name in ("leader", "alice", "bob", "instructor", "outsider"):
+            users[name] = User(username=name, password_hash="x" * 60)
+            db.session.add(users[name])
+        db.session.flush()
+        g1 = Group(name="G1", invite_code="code1", created_by=users["leader"].id)
+        g2 = Group(name="G2", invite_code="code2", created_by=users["outsider"].id)
+        db.session.add_all([g1, g2])
+        db.session.flush()
+        for name, group, role in [
+            ("leader", g1, "leader"), ("alice", g1, "member"), ("bob", g1, "member"),
+            ("instructor", g1, "instructor"), ("outsider", g2, "leader"),
+        ]:
+            db.session.add(Membership(user_id=users[name].id, group_id=group.id, role=role))
+        db.session.add_all([
+            Task(group_id=g1.id, title="T1", created_by=users["leader"].id),
+            Task(group_id=g2.id, title="T2", created_by=users["outsider"].id),
+        ])
+        db.session.commit()
+        app.ids = {name: user.id for name, user in users.items()}
+    yield app
+
+
+def login(app, client, name):
+    with client.session_transaction() as session:
+        session["_user_id"] = str(app.ids[name])
+        session["_fresh"] = True
+
+
+def contribute(client, summary="Wrote the login page", note="", **extra):
+    return client.post(
+        "/groups/1/tasks/1/contribute",
+        data={"summary": summary, "note": note, **extra},
+        content_type="multipart/form-data",
+    )
+
+
+@pytest.fixture
+def alice(app):
+    client = app.test_client()
+    login(app, client, "alice")
+    return client
+
+
+def only_version(app):
+    with app.app_context():
+        return db.session.execute(db.select(ContributionVersion)).scalar_one()
+
+
+# ---------------------------------------------------------------- task 1
+def test_member_logs_work(app, alice):
+    r = contribute(alice, note="my secret note")
+    assert r.status_code == 302
+    assert r.headers["Location"].endswith("/groups/1/contributions/1")
+    page = alice.get("/groups/1/contributions/1").get_data(as_text=True)
+    assert "Wrote the login page" in page
+    assert "my secret note" in page
+    assert "signature valid" in page
+
+
+def test_note_is_encrypted_in_database(app, alice):
+    contribute(alice, note="my secret note")
+    version = only_version(app)
+    assert version.note_encrypted
+    assert b"my secret note" not in version.note_encrypted
+
+
+def test_record_is_signed(app, alice):
+    contribute(alice)
+    with app.app_context():
+        version = db.session.execute(db.select(ContributionVersion)).scalar_one()
+        assert len(version.signature) == 64
+        assert verify_version(version)
+        version.summary = "changed by hand"
+        assert not verify_version(version)
+
+
+def test_only_author_sees_private_note(app, alice):
+    contribute(alice, note="my secret note")
+    bob = app.test_client()
+    login(app, bob, "bob")
+    page = bob.get("/groups/1/contributions/1").get_data(as_text=True)
+    assert "Wrote the login page" in page
+    assert "my secret note" not in page
+
+
+def test_instructor_cannot_log_work(app):
+    client = app.test_client()
+    login(app, client, "instructor")
+    assert contribute(client).status_code == 403
+
+
+def test_outsider_cannot_log_work_or_view(app, alice):
+    contribute(alice)
+    client = app.test_client()
+    login(app, client, "outsider")
+    assert contribute(client).status_code == 403
+    assert client.get("/groups/1/contributions/1").status_code == 403
+
+
+def test_task_from_another_group_is_not_found(app, alice):
+    r = alice.post("/groups/1/tasks/2/contribute", data={"summary": "x"})
+    assert r.status_code == 404
+
+
+def test_empty_or_long_summary_is_refused(app, alice):
+    assert contribute(alice, summary="").status_code == 400
+    assert contribute(alice, summary="x" * 201).status_code == 400
+    with app.app_context():
+        assert db.session.query(Contribution).count() == 0
+
+
+def test_anonymous_is_sent_to_login(app):
+    r = app.test_client().get("/groups/1/tasks/1/contribute")
+    assert r.status_code == 302
+    assert "/auth/login" in r.headers["Location"]
