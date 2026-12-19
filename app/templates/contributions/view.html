@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+
+{% block title %}Contribution - Contribution Tracker{% endblock %}
+
+{% block content %}
+<h1>{{ contribution.task.title }}</h1>
+<p>By {{ contribution.user.username }}</p>
+{% if is_owner %}
+<p><a class="btn" href="{{ url_for('contributions.edit', group_id=group_id, contribution_id=contribution.id) }}">Edit (saves a new version)</a></p>
+{% endif %}
+
+<section class="dashboard-section">
+    <h2>Versions</h2>
+    {% for item in versions %}
+    <div class="dashboard-card">
+        <h3>Version {{ item.version.number }}</h3>
+        <p>{{ item.version.summary }}</p>
+        <p>Saved {{ item.version.created_at.strftime("%Y-%m-%d %H:%M") }} UTC</p>
+        <p>Integrity: {{ "signature valid" if item.valid else "SIGNATURE FAILED, this version was changed outside the app" }}</p>
+        {% if item.note %}<p>Private note: {{ item.note }}</p>{% endif %}
+        {% for file in item.version.files %}
+        <p>Evidence: <a href="{{ url_for('contributions.download', group_id=group_id, file_id=file.id) }}">{{ file.original_name }}</a> ({{ (file.size / 1024) | round(1) }} KB, SHA-256 {{ file.sha256[:12] }}…)</p>
+        {% endfor %}
+    </div>
+    {% endfor %}
+</section>
+{% endblock %}

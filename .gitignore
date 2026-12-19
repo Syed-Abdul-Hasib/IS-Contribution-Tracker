@@ -225,3 +225,6 @@ __marimo__/
 # Contribution Tracker
 *.db
 uploads/
+
+# Windows download markers
+*:Zone.Identifier
