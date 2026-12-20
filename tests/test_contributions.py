@@ -378,3 +378,22 @@ def test_saving_without_changes_adds_no_version(app, alice):
     assert r.status_code == 302
     with app.app_context():
         assert db.session.query(ContributionVersion).count() == 1
+
+
+# ------------------------------------------------- issue #7: 404s are logged
+def denied_missing(app):
+    from app.models import ActivityLog
+
+    with app.app_context():
+        return db.session.query(ActivityLog).filter_by(action="access_denied_missing").count()
+
+
+@pytest.mark.parametrize("url", [
+    "/groups/1/tasks/999/contribute",
+    "/groups/1/tasks/2/contribute",        # a task of group 2
+    "/groups/1/contributions/999",
+    "/groups/1/evidence/999",
+])
+def test_id_guessing_is_logged(app, alice, url):
+    assert alice.get(url).status_code == 404
+    assert denied_missing(app) == 1

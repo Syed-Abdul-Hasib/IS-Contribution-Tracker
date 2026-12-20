@@ -24,6 +24,7 @@ from ..security.guard import (
     get_contribution,
     get_task,
     group_member_required,
+    not_found,
     owner_required,
     role_required,
 )
@@ -49,7 +50,7 @@ def new(group_id, task_id):
     task = get_task(group_id, task_id)
 
     if task is None:
-        abort(404)
+        not_found(group_id)
 
     form = ContributionForm()
 
@@ -126,7 +127,7 @@ def view(group_id, contribution_id):
     contribution = get_contribution(group_id, contribution_id)
 
     if contribution is None:
-        abort(404)
+        not_found(group_id)
 
     is_owner = contribution.user_id == current_user.id
 
@@ -317,7 +318,7 @@ def download(group_id, file_id):
     evidence = get_evidence(group_id, file_id)
 
     if evidence is None:
-        abort(404)
+        not_found(group_id)
 
     contribution = evidence.version.contribution
     data = open_evidence(evidence)

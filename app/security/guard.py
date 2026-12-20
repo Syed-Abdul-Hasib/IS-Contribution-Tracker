@@ -71,6 +71,14 @@ def _deny(action, group_id=None, status=403):
     abort(status)
 
 
+def not_found(group_id):
+    """Answer 404 for a record that is missing or in another group, and log it.
+
+    Guessing ids leaves a trace this way, the same as a 403 does.
+    """
+    _deny("access_denied_missing", group_id, status=404)
+
+
 def _require_login():
     """Returns a redirect response for anonymous users, else None."""
     if not current_user.is_authenticated:
