@@ -44,7 +44,18 @@
 <p>Code, tests and attack scripts: <a href="https://github.com/Syed-Abdul-Hasib/IS-Contribution-Tracker">https://github.com/Syed-Abdul-Hasib/IS-Contribution-Tracker</a> (tag <code>v1.0</code>)</p>
 </div>
 
-<h2>1. Introduction</h2>
+<h2>1. Project Members</h2>
+
+<table class="full">
+<tr><th>Member</th><th>Work</th></tr>
+<tr><td>Syed Abdul Hasib</td><td>Application skeleton, models, configuration, login; contributions, versions, encrypted notes and evidence files; fixes F1 and F4, task status, 413 page, HTTPS and HSTS, this report, slides, demo script</td></tr>
+<tr><td>Huzaifa Sajid</td><td>Templates, CSRF, security headers, error pages; groups, invite codes, tasks, dashboard, instructor access; report page, edit history, signed tasks and memberships (F3), links (F7)</td></tr>
+<tr><td>Zainab Waqas</td><td>AES-GCM and HMAC helpers, access guards; activity log, triggers, verify-chain; lockout, rate limit, sessions; the five attack scripts, the attack write-up, fixes F2, F5 and F6</td></tr>
+</table>
+<p>F1 to F7 are the findings in section 7.3.</p>
+
+<h2>2. Motivation of the project</h2>
+
 <p>In a group project, work is rarely shared evenly, and at the end there is often no reliable record
 of who did what. A shared spreadsheet or a chat can be edited by anyone, and nothing shows that it
 was. Disputes are then settled by memory, and grading can be unfair.</p>
@@ -56,25 +67,37 @@ change made outside the application, even directly in the database file, is show
 attacked our own application with five scripts, one for each OWASP Top 10:2025 item we chose,
 fixed what they found, and ran them again.</p>
 
-<h2>2. Threat model and security goals</h2>
-<p><b>Assets.</b> The record of who did which task and when (contribution versions, tasks, points,
-roles), the evidence files, members' private notes, passwords, and the activity log.</p>
-<table class="full">
-<tr><th>Attacker</th><th>Can</th><th>Wants to</th></tr>
-<tr><td>Outsider</td><td>Reach the login page and send any request</td><td>Log in as someone, read a group's work</td></tr>
-<tr><td>Dishonest member</td><td>Log in as themself; change ids and form fields in requests</td><td>Read or edit another member's work, act as leader, claim points</td></tr>
-<tr><td>Insider with the database file</td><td>Read and write the SQLite file and the uploads folder, but not the keys in <code>.env</code></td><td>Rewrite or delete history, swap evidence, erase their tracks from the log</td></tr>
-<tr><td>Server compromise</td><td>Everything, including the keys</td><td>Out of scope; we state what still holds (section 10)</td></tr>
-</table>
-<table class="full">
-<tr><th>Goal</th><th>What it means here</th><th>Main mechanisms</th></tr>
-<tr><td>Confidentiality</td><td>A group's work is seen only by its members; a private note only by its author</td><td>Group-scoped access control, AES-256-GCM, bcrypt, HTTPS</td></tr>
-<tr><td>Integrity</td><td>No record can be changed or removed without it showing</td><td>HMAC-SHA256 signatures, SHA-256 file hashes, versions never overwritten, keyed hash-chained log</td></tr>
-<tr><td>Availability</td><td>Guessing passwords cannot block the login for everyone</td><td>Per-account lockout with back-off, per-address rate limit</td></tr>
-<tr><td>Accountability</td><td>Every security-relevant action is tied to a person</td><td>Append-only activity log, <code>verify-chain</code>, <code>verify-data</code></td></tr>
-</table>
+<p>The record decides marks, so the people with the strongest reason to change it are the group's
+own members. Our main attacker is therefore an insider: a dishonest member, or someone who can open
+the database file directly. The application has to make every such change visible.</p>
+<h2>3. Objectives/Features</h2>
+<ul>
+<li><b>Groups.</b> Anyone can create a group and becomes its leader; others join with an invite code.</li>
+<li><b>Tasks.</b> The leader assigns tasks with a deadline and difficulty points. The assignee can mark a task in progress; only the leader marks it done, and only done tasks count.</li>
+<li><b>Contributions.</b> Members log their work on a task with a summary, a private note and an optional evidence file. Every edit saves a new version; old versions are never overwritten.</li>
+<li><b>Report.</b> A per-member contribution report for the leader and the instructor, with integrity checks on every record.</li>
+<li><b>Instructor.</b> Reads the group's work and the report but cannot change anything.</li>
+<li><b>Checks.</b> <code>flask verify-chain</code> and <code>flask verify-data</code> check the log and every signed row from the command line.</li>
+</ul>
+<p>The security objective is that no record can be changed or removed, even directly in the database,
+without it showing. These features grew from the idea we presented in the proposal; section 10
+describes how the project went beyond it.</p>
 
-<h2>3. Architecture</h2>
+<h2>4. Security Services</h2>
+<p>The application provides the following security services. Signatures are made with a key held by
+the server, so the log proves what happened inside the application (accountability); it is not
+non-repudiation in the legal sense, which would need each user's own private key.</p>
+<table class="full">
+<tr><th>Service</th><th>What it means here</th><th>Main mechanisms</th></tr>
+<tr><td>Authentication</td><td>Only the real user can log in as themself</td><td>bcrypt, lockout with back-off, rate limit, secure session cookies, 30-minute timeout</td></tr>
+<tr><td>Access control</td><td>Each person acts only within their own groups and role</td><td>Group-scoped queries, role and owner checks on every request</td></tr>
+<tr><td>Data confidentiality</td><td>A group's work is seen only by its members; a private note only by its author</td><td>AES-256-GCM for notes and files, HTTPS</td></tr>
+<tr><td>Data integrity</td><td>No record can be changed or removed without it showing</td><td>HMAC-SHA256 signatures, SHA-256 file hashes, versions never overwritten, comparison with the log</td></tr>
+<tr><td>Accountability</td><td>Every security-relevant action is tied to a person</td><td>Append-only, keyed hash-chained activity log, <code>verify-chain</code></td></tr>
+<tr><td>Availability</td><td>Guessing passwords or large uploads cannot block the service</td><td>Per-account lockout, per-address rate limit, size limits on uploads</td></tr>
+</table>
+<h2>5. Security Architecture</h2>
+
 <pre>
    BROWSER                                        SERVER (Flask)
  +--------------+    HTTPS (TLS), HSTS    +-----------------------------+
@@ -108,7 +131,8 @@ sessions, Flask-WTF for forms and CSRF, Flask-Limiter, <code>bcrypt</code> and
 <tr><td><code>tests/</code></td><td>157 automated tests (pytest)</td></tr>
 </table>
 
-<h2>4. Data model</h2>
+<h3>5.1 Data model</h3>
+
 <table class="full">
 <tr><th>Table</th><th>Holds</th><th>Protection</th></tr>
 <tr><td><code>users</code></td><td>Username, password hash, failed logins, lock time</td><td>bcrypt hash; never the password</td></tr>
@@ -122,9 +146,10 @@ sessions, Flask-WTF for forms and CSRF, Flask-Limiter, <code>bcrypt</code> and
 <p>An edit never changes a row. It adds a new version with the next number, so the whole history of
 a contribution stays visible, with who saved each version and when.</p>
 
-<h2>5. Security mechanisms</h2>
+<h2>6. Security Mechanisms</h2>
 
-<h3>5.1 Authentication</h3>
+
+<h3>6.1 Authentication</h3>
 <p><b>Passwords</b> are hashed with bcrypt (salted, deliberately slow). Because bcrypt reads only 72
 bytes, longer passwords are cut to 72 bytes on purpose rather than by accident. When the username
 does not exist, the server still checks the password against a dummy hash, so the response time does
@@ -136,7 +161,7 @@ password. Independently, each IP address may post the login form 10 times a minu
 <code>SameSite=Lax</code>, expire after 30 idle minutes, and the logout is a POST with a CSRF token.
 The <code>?next=</code> redirect after login only accepts paths on our own site.</p>
 
-<h3>5.2 Access control</h3>
+<h3>6.2 Access control</h3>
 <p>Each route that touches a group's data is wrapped in one of three decorators
 (<code>app/security/guard.py</code>): <code>group_member_required</code>,
 <code>role_required("leader")</code> and <code>owner_required</code>. Every query is filtered by the
@@ -155,14 +180,14 @@ changing an id in the URL (IDOR) leads to a 404, not to someone else's data. Ref
 <p>The role itself is a signed row, so making oneself leader by editing the database does not work:
 the guard checks the membership's signature before it looks at the role, and refuses.</p>
 
-<h3>5.3 Confidentiality: AES-256-GCM</h3>
+<h3>6.3 Confidentiality: AES-256-GCM</h3>
 <p>Private notes and evidence files are encrypted with AES-256 in GCM mode, using a new random 12-byte
 nonce each time; what is stored is nonce, ciphertext and the 16-byte authentication tag. GCM also
 authenticates, so a changed ciphertext fails to decrypt instead of producing garbage. Each value is
 bound to its place with associated data: a note to <code>contribution:&lt;id&gt;:v&lt;n&gt;</code>, a file
 to its random stored name. Copying a valid ciphertext onto another record therefore fails too.</p>
 
-<h3>5.4 Integrity of records: HMAC-SHA256</h3>
+<h3>6.4 Integrity of records: HMAC-SHA256</h3>
 <p>Each contribution version is signed with HMAC-SHA256 over a canonical JSON form of its fields:
 contribution, task, author, version number, summary, encrypted note, time, and the stored name,
 SHA-256 and size of each of its files. Tasks and memberships are signed the same way, with a type
@@ -173,14 +198,12 @@ application compares the data with the activity log: the log records every versi
 and version numbers are signed, so a missing number or a version the log mentions but the table
 lacks is reported as <b>MISSING</b> (Figure 2). Editing a contribution whose history fails either
 check is refused and logged as <code>tamper_detected</code>.</p>
-<div class="two">
-<figure><img src="../screenshots/app-contribution-tampered.png" alt="">
+<figure><div style="width:560px;height:236px;overflow:hidden;border:1px solid #ccc;margin:0 auto"><img src="../screenshots/app-contribution-tampered.png" alt="" style="display:block;max-width:none;width:928px;margin-left:-184px;margin-top:-58px"></div>
 <figcaption>Figure 1. A summary rewritten in the database: version 1 fails its signature.</figcaption></figure>
-<figure><img src="../screenshots/app-contribution-missing.png" alt="">
+<figure><div style="width:560px;height:212px;overflow:hidden;border:1px solid #ccc;margin:0 auto"><img src="../screenshots/app-contribution-missing.png" alt="" style="display:block;max-width:none;width:928px;margin-left:-184px;margin-top:-58px"></div>
 <figcaption>Figure 2. Version 2 deleted from the database: the log still shows it was saved.</figcaption></figure>
-</div>
 
-<h3>5.5 Evidence files</h3>
+<h3>6.5 Evidence files</h3>
 <p>An upload is accepted only if its extension is on a short list (PDF, PNG, JPEG, text, Markdown,
 ZIP and Office files), its first bytes match that type (a renamed <code>.exe</code> is refused), and
 it is at most 5 MB; any request over 10 MB is cut off before it is read and gets a 413 page. The
@@ -189,7 +212,7 @@ file is stored encrypted under a random 32-character name, never the user's name
 On download the server decrypts, checks the hash and the version's signature, and only then sends
 the file, as an attachment.</p>
 
-<h3>5.6 The activity log</h3>
+<h3>6.6 The activity log</h3>
 <p>Every entry stores <code>prev_hash</code> and <code>entry_hash = HMAC(k, prev_hash, time, user,
 group, action, details)</code>, where <code>k</code> is derived from <code>HMAC_KEY</code>. Changing or
 deleting an entry breaks the chain from that point, and without the key it cannot be rebuilt. In
@@ -204,7 +227,7 @@ TAMPERING DETECTED: contribution 3 version 2: missing (deleted)</pre>
 noticed too. Both commands exit with code 1 on a problem, so a scheduler (cron) can run them and
 alert.</p>
 
-<h3>5.7 Web hardening</h3>
+<h3>6.7 Web hardening</h3>
 <ul>
 <li><b>CSRF:</b> every POST carries a token (Flask-WTF); without it the request gets 400.</li>
 <li><b>XSS:</b> templates escape all output, and a Content-Security-Policy with
@@ -219,13 +242,26 @@ key, readable by its owner only) and the demo runs over TLS. Over HTTPS every re
 <li><b>Errors:</b> generic pages for 400, 401, 403, 404, 413, 429 and 500; no stack traces.</li>
 </ul>
 
-<h3>5.8 Keys</h3>
+<h3>6.8 Keys</h3>
 <p>The three secrets (<code>SECRET_KEY</code> for sessions, <code>AES_KEY</code>, <code>HMAC_KEY</code>)
 live only in <code>.env</code>, which is never committed. The application refuses to start if one is
 missing or if the two 32-byte keys are not exactly 64 hex characters. Using separate keys means a
 leak of one does not give the others.</p>
 
-<h2>6. Attacking our own application</h2>
+<h2>7. OWASP Threat Model and STRIDE</h2>
+<h3>7.1 Threat model</h3>
+
+<p><b>Assets.</b> The record of who did which task and when (contribution versions, tasks, points,
+roles), the evidence files, members' private notes, passwords, and the activity log.</p>
+<table class="full">
+<tr><th>Attacker</th><th>Can</th><th>Wants to</th></tr>
+<tr><td>Outsider</td><td>Reach the login page and send any request</td><td>Log in as someone, read a group's work</td></tr>
+<tr><td>Dishonest member</td><td>Log in as themself; change ids and form fields in requests</td><td>Read or edit another member's work, act as leader, claim points</td></tr>
+<tr><td>Insider with the database file</td><td>Read and write the SQLite file and the uploads folder, but not the keys in <code>.env</code></td><td>Rewrite or delete history, swap evidence, erase their tracks from the log</td></tr>
+<tr><td>Server compromise</td><td>Everything, including the keys</td><td>Out of scope; we state what still holds (section 9)</td></tr>
+</table>
+<h3>7.2 OWASP Top 10: attacking our own application</h3>
+
 <p>Each attack is a Python script that builds a throwaway copy of the application (temporary
 database, uploads and keys, 6 users in 2 groups), attacks it over HTTP like a browser, and prints one
 line per attempt: <code>HELD</code> when the defence stopped it, <code>BROKE</code> when it worked, and
@@ -241,12 +277,20 @@ the code first, to show what the same attack does without the defence. The full 
 <tr><td><code>05_log_tampering.py</code></td><td>A09 Logging and Alerting Failures</td><td>Edit, delete, cut off and forge log entries</td></tr>
 </table>
 <p>The first run found 13 attacks that worked (Figure 3). They came from six bugs and one gap, each
-filed as a GitHub issue and fixed (section 7). After the fixes, every attack is stopped (Figure 4).
+filed as a GitHub issue and fixed (section 7.3). After the fixes, every attack is stopped (Figure 4).
 One script gained a check in between, which is why the totals differ.</p>
 <figure><img src="../screenshots/ALL-run-all-summary.png" alt="">
 <figcaption>Figure 3. First run, before the fixes: 137 held, 13 worked.</figcaption></figure>
-<figure><img src="../screenshots/ALL-run-all-after-fixes.png" alt="" style="width:80%">
-<figcaption>Figure 4. Final run, 20 December 2026: 151 held, 0 worked, 2 known limits.</figcaption></figure>
+<figure><pre style="font-size:7.4pt; text-align:left">script                OWASP item                                     held  broke  limit  secs
+---------------------------------------------------------------------------------------------
+01_idor.py            A01  Broken Access Control                       48      0      0     5
+02_sql_injection.py   A05  Injection (SQL)                             33      0      0     8
+03_xss.py             A05  Injection (XSS, templates, files)           35      0      0     5
+04_evidence_swap.py   A08  Software or Data Integrity Failures         19      0      1     4
+05_log_tampering.py   A09  Security Logging and Alerting Failures      16      0      1    20
+---------------------------------------------------------------------------------------------
+TOTAL                                                                 151      0      2</pre>
+<figcaption>Figure 4. Final run, 20 December 2026 (output of <code>python attacks/run_all.py</code>): 151 held, 0 worked, 2 known limits.</figcaption></figure>
 
 <p><b>A01.</b> Every attempt to reach group 1's pages as a member of group 2 gets 403 and is logged;
 the same ids under one's own group id get 404. Extra fields such as <code>user_id</code> or
@@ -259,7 +303,15 @@ hash, because the hash is inside the version's HMAC. Edited, deleted and forged 
 <b>A09.</b> SQLite refuses edits to the log, and <code>verify-chain</code> names the first broken entry
 when the triggers are dropped.</p>
 
-<h2>7. Findings and fixes</h2>
+<p><b>Other OWASP Top 10:2025 items.</b> We wrote scripts only for the four items above, but some
+others are covered by defences and automated tests. <b>A07 Authentication Failures:</b> bcrypt,
+lockout with back-off, the login rate limit and the session timeout (<code>test_security.py</code>).
+<b>A04 Cryptographic Failures:</b> AES-256-GCM, HMAC and the keyed chain (<code>test_crypto.py</code>).
+<b>A02 Security Misconfiguration:</b> security headers, cookie flags, generic error pages and keys that
+must be set before the app starts. <b>A03 Software Supply Chain Failures</b> was not tested: we did not
+audit our dependencies, which a tool such as <code>pip-audit</code> would do.</p>
+<h3>7.3 Findings and fixes</h3>
+
 <table class="full">
 <tr><th>ID</th><th>Finding</th><th>Severity</th><th>Fix</th><th>Issue</th></tr>
 <tr><td>F1</td><td>Id guessing that ends in 404 was not logged (13 of 14 probes left no trace)</td><td>Low</td><td>Every scoped lookup that finds nothing logs <code>access_denied_missing</code></td><td>#7</td></tr>
@@ -274,7 +326,24 @@ when the triggers are dropped.</p>
 reason: an earlier step left a task tampered, so the deletion test ran on the wrong record. The
 script now restores the task, and the check passes because the deletion is really detected.</p>
 
+<div style="break-inside: avoid">
+<h3>7.4 STRIDE</h3>
+<p>STRIDE shaped two design decisions directly. <b>Repudiation</b>, a member denying what they did, is
+why every action goes into a keyed, append-only log. <b>Tampering</b> by an insider with the database
+file is why rows are signed with a key, not only hashed. The table checks all six categories: each
+has at least one concrete threat in this application and a defence that was tested.</p>
+<table class="full">
+<tr><th>Threat</th><th>Example in this application</th><th>Defence</th><th>Tested by</th></tr>
+<tr><td>Spoofing</td><td>Guessing a password; stealing or forging a session</td><td>bcrypt, lockout, rate limit, Secure and HttpOnly cookies, CSRF tokens, HTTPS</td><td>test_security, 01_idor</td></tr>
+<tr><td>Tampering</td><td>Editing a version, task or role in the database; swapping an evidence file</td><td>HMAC-SHA256 signatures, SHA-256 file hashes, versions never overwritten</td><td>test_contributions, 04_evidence_swap</td></tr>
+<tr><td>Repudiation</td><td>A member denies saving or deleting a version</td><td>Keyed, append-only activity log; data compared with the log</td><td>test_security, 05_log_tampering</td></tr>
+<tr><td>Information disclosure</td><td>Reading another group's work or a private note; reading files on disk</td><td>Group-scoped queries, AES-256-GCM, generic error pages, HTTPS</td><td>test_guard, 01_idor</td></tr>
+<tr><td>Denial of service</td><td>Flooding the login; uploading huge files</td><td>Rate limit, lockout back-off, 5 MB file and 10 MB request limits</td><td>test_security, test_contributions</td></tr>
+<tr><td>Elevation of privilege</td><td>A member acting as leader; a member marking their own task done</td><td>Role check on every request, leader-only actions, signed memberships</td><td>test_guard, test_task_status, 01_idor</td></tr>
+</table>
+</div>
 <h2>8. Testing</h2>
+
 <p>Besides the attack scripts, 157 automated tests run with <code>pytest</code> in about 8 seconds.</p>
 <table>
 <tr><th>File</th><th>Tests</th><th>Covers</th></tr>
@@ -288,26 +357,18 @@ script now restores the task, and the check passes because the deletion is reall
 <p>Before tagging the release we cloned the repository fresh, followed the README, and checked
 the login, the demo data, HTTPS and both verify commands by hand.</p>
 
-<h2>9. Objectives</h2>
-<table class="full">
-<tr><th>Proposal item</th><th>Result</th><th>Met?</th></tr>
-<tr><td>Groups: create, invite, assign a leader</td><td>Groups with invite codes; creator is leader</td><td>Yes</td></tr>
-<tr><td>Tasks with deadlines and points; leader verifies completion</td><td>Leader assigns tasks; only the leader marks a task done, and only done tasks count</td><td>Yes</td></tr>
-<tr><td>Evidence with file uploads</td><td>Versions with encrypted notes and encrypted, hashed files</td><td>Yes</td></tr>
-<tr><td>Members can challenge difficulty; instructor settles it</td><td>Not built (section 11)</td><td>No</td></tr>
-<tr><td>Contribution report per member and activity log</td><td>Report with integrity checks; log checked by two commands</td><td>Yes</td></tr>
-<tr><td>Access control scoped to each group</td><td>Three roles, every query scoped; 48 access attacks stopped</td><td>Yes</td></tr>
-<tr><td>Evidence integrity with SHA-256</td><td>SHA-256, inside a signed record, checked on every download</td><td>Yes</td></tr>
-<tr><td>Tamper-evident log</td><td>Keyed hash chain, append-only, anchor</td><td>Yes</td></tr>
-<tr><td>bcrypt, lockout, parameterized queries, rate limiting</td><td>All four, tested</td><td>Yes</td></tr>
-</table>
+<h2>9. Limitations</h2>
 
-<h2>10. Limitations</h2>
 <ul>
 <li><b>Stolen keys.</b> Whoever holds <code>HMAC_KEY</code> and can write the database can change a row
 and sign it again, or rebuild the log chain. The anchor kept on another machine still exposes
 changes to anything older than its last update. The keys must stay out of the database and its
 backups. Both attack scripts report this as their one <code>LIMIT</code>.</li>
+<li><b>Where the keys live.</b> In the demo, <code>.env</code> sits on the same machine as the
+database, so our insider (who can change the database but not read the keys) exists only if file
+permissions keep <code>.env</code> from them. In a real deployment the keys would come from a
+secrets manager, or belong to a separate system account that the database's users cannot read, so
+that access to the database file does not also give the keys.</li>
 <li><b>Deleting everything.</b> If the whole database, log included, is replaced, only an anchor
 stored elsewhere shows it.</li>
 <li><b>Self-signed certificate.</b> The demo traffic is encrypted, but the browser cannot know who
@@ -319,25 +380,20 @@ server processes would need a shared store.</li>
 penetration test; tools such as OWASP ZAP or sqlmap would be a next step.</li>
 </ul>
 
-<h2>11. Changes from the proposal</h2>
+<div style="break-inside: avoid">
+<h2>10. How the project grew beyond the initial idea</h2>
+<p>The proposal presented the idea of the application. As we built it and then attacked it, the
+security work grew well beyond that idea; the main additions are below.</p>
 <table class="full">
-<tr><th>Change</th><th>Proposal</th><th>What we built</th><th>Why</th></tr>
-<tr><td>Difficulty challenges</td><td>Members challenge points; instructor settles</td><td>Not built</td><td>Time went to the integrity features and the attacks; the instructor role is read-only</td></tr>
+<tr><th>Area</th><th>In the initial idea</th><th>What we built</th><th>Why</th></tr>
+<tr><td>Attack testing</td><td>Not planned</td><td>Five attack scripts, one per OWASP item, 151 attacks, run before and after the fixes</td><td>To test the defences instead of assuming them; the first run found seven problems (section 7.3)</td></tr>
 <tr><td>Integrity</td><td>SHA-256 of files, hash-chained log</td><td>Also HMAC signatures on versions, tasks and memberships, and a data-to-log comparison</td><td>A file hash stored next to the file can be rewritten with it; the attacks showed this (F3, F4)</td></tr>
 <tr><td>Confidentiality</td><td>Hashed passwords</td><td>Also AES-256-GCM for notes and files</td><td>Notes and evidence can hold personal information</td></tr>
 <tr><td>Log chain</td><td>SHA-256 chain</td><td>HMAC chain and an anchor</td><td>A plain hash chain can be rebuilt by anyone (F5)</td></tr>
 <tr><td>Transport</td><td>Not mentioned</td><td>HTTPS with HSTS for the demo</td><td>Passwords and session cookies must not cross the network in clear text</td></tr>
+<tr><td>Difficulty challenges</td><td>Members challenge points; instructor settles</td><td>Left out</td><td>We spent the time on integrity and attack testing; the instructor role stays read-only</td></tr>
 </table>
-
-<h2>12. Who did what</h2>
-<p>The work was split into nine turns in three rounds, each turn a branch and a pull request, so the
-repository history shows each person's commits.</p>
-<table class="full">
-<tr><th>Member</th><th>Turns</th><th>Work</th></tr>
-<tr><td>Syed Abdul Hasib</td><td>1, 4, 9</td><td>Application skeleton, models, configuration, login; contributions, versions, encrypted notes and evidence files; fixes F1 and F4, task status, 413 page, HTTPS and HSTS, this report, slides, demo script</td></tr>
-<tr><td>Huzaifa Sajid</td><td>2, 5, 8</td><td>Templates, CSRF, security headers, error pages; groups, invite codes, tasks, dashboard, instructor access; report page, edit history, signed tasks and memberships (F3), links (F7)</td></tr>
-<tr><td>Zainab Waqas</td><td>3, 6, 7</td><td>AES-GCM and HMAC helpers, access guards; activity log, triggers, verify-chain; lockout, rate limit, sessions; the five attack scripts, the attack write-up, fixes F2, F5 and F6</td></tr>
-</table>
+</div>
 
 <h2>References</h2>
 <ol>
