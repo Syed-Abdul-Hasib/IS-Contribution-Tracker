@@ -452,3 +452,12 @@ def test_verify_data_command(app, alice):
 
     run_sql(app, "UPDATE tasks SET points = 99 WHERE id = 1")
     assert "task 1: signature failed" in runner.invoke(args=["verify-data"]).output
+
+
+def test_upload_over_10_mb_gets_the_413_page(app, alice):
+    import io
+
+    big = io.BytesIO(b"x" * (10 * 1024 * 1024 + 1))
+    r = contribute(alice, evidence=(big, "huge.txt"))
+    assert r.status_code == 413
+    assert "File too large" in r.get_data(as_text=True)

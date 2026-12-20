@@ -1,0 +1,8 @@
+{% extends "base.html" %}
+{% block title %}File too large{% endblock %}
+{% block content %}
+<h1>413 - File too large</h1>
+<p>That upload was bigger than the server accepts, so nothing was saved.</p>
+<p>Evidence files can be up to 5 MB. Please choose a smaller file and try again.</p>
+<p class="back-link"><a href="{{ url_for('index') }}">&larr; Back to dashboard</a></p>
+{% endblock %}

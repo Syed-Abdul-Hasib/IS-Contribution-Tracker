@@ -83,6 +83,11 @@ def create_app(config_class=Config):
     def not_found(error):
         return render_template("errors/404.html"), 404
 
+    @app.errorhandler(413)
+    def too_large(error):
+        # The request body was over MAX_CONTENT_LENGTH and was never read.
+        return render_template("errors/413.html"), 413
+
     @app.errorhandler(500)
     def internal_error(error):
         db.session.rollback()
