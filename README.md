@@ -114,7 +114,7 @@ The attack scripts only touch a throwaway copy of the app, never your database.
 ## Documents
 
 - [Final report](docs/report/report.pdf), and the full [attack write-up](docs/report/attacks.md)
-- [Slides](docs/slides/slides.pdf) and [speaker notes](docs/slides/presentation.md)
+- Slides: [PowerPoint](docs/slides/slides.pptx), [PDF](docs/slides/slides.pdf) and [speaker notes](docs/slides/presentation.md)
 - [Demo script](docs/demo.md)
 
 ## Team
