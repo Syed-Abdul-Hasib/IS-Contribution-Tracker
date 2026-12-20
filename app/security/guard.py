@@ -21,22 +21,30 @@ from flask_login import current_user
 from .. import db, login_manager
 from ..models import Contribution, Membership, Task
 from .audit import log_event
+from .signing import verify_membership, verify_task
 
 
 # --------------------------------------------------------------------------
 # Scoped lookups: every query is filtered by group_id
 # --------------------------------------------------------------------------
 def get_membership(user_id, group_id):
-    return db.session.execute(
+    membership = db.session.execute(
         db.select(Membership).filter_by(user_id=user_id, group_id=group_id)
     ).scalar_one_or_none()
+    # A role edited outside the app fails here, before any role decision.
+    if membership is not None and not verify_membership(membership):
+        _deny("tamper_detected", group_id)
+    return membership
 
 
 def get_task(group_id, task_id):
     """A task, only if it belongs to this group."""
-    return db.session.execute(
+    task = db.session.execute(
         db.select(Task).filter_by(id=task_id, group_id=group_id)
     ).scalar_one_or_none()
+    if task is not None and not verify_task(task):
+        _deny("tamper_detected", group_id)
+    return task
 
 
 def get_contribution(group_id, contribution_id):

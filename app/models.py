@@ -68,6 +68,8 @@ class Membership(db.Model):
     group_id = db.Column(db.Integer, db.ForeignKey("groups.id"), nullable=False)
     role = db.Column(db.String(12), nullable=False, default="member")
     joined_at = db.Column(db.DateTime, nullable=False, default=utcnow)
+    # HMAC of the row (see security/signing.py), so a hand-edited role shows.
+    signature = db.Column(db.String(64))
 
     user = db.relationship("User", back_populates="memberships")
     group = db.relationship("Group", back_populates="memberships")
@@ -90,6 +92,8 @@ class Task(db.Model):
     assigned_to = db.Column(db.Integer, db.ForeignKey("users.id"))
     created_by = db.Column(db.Integer, db.ForeignKey("users.id"), nullable=False)
     created_at = db.Column(db.DateTime, nullable=False, default=utcnow)
+    # HMAC of the row (see security/signing.py), so hand-edited points/deadline show.
+    signature = db.Column(db.String(64))
 
     group = db.relationship("Group", back_populates="tasks")
     assignee = db.relationship("User", foreign_keys=[assigned_to])

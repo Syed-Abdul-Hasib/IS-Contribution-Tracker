@@ -11,6 +11,7 @@ from .. import db
 from ..models import Group, Membership, Task
 from ..security.audit import log_event
 from ..security.guard import group_member_required, role_required
+from ..security.signing import verify_membership, verify_task
 from . import bp
 from .forms import CreateGroupForm, JoinGroupForm, AssignTaskForm
 
@@ -140,10 +141,16 @@ def detail(group_id):
     if group is None:
         abort(404)
 
+    # Rows whose signature fails were changed outside the app: flag them.
+    bad_tasks = {t.id for t in group.tasks if not verify_task(t)}
+    bad_members = {m.id for m in group.memberships if not verify_membership(m)}
+
     return render_template(
         "groups/detail.html",
         group=group,
         membership=g.membership,
+        bad_tasks=bad_tasks,
+        bad_members=bad_members,
     )
 
 @bp.route("/<int:group_id>/tasks/assign", methods=["GET", "POST"])

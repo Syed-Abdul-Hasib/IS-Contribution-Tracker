@@ -1,4 +1,6 @@
+
 """Encryption, signing and file storage for contributions."""
+
 import os
 import secrets
 
@@ -6,7 +8,13 @@ from flask import current_app
 from werkzeug.utils import secure_filename
 
 from .. import db
-from ..models import Contribution, ContributionVersion, EvidenceFile, Task, utcnow
+from ..models import (
+    Contribution,
+    ContributionVersion,
+    EvidenceFile,
+    Task,
+    utcnow,
+)
 from ..security import crypto
 
 MAX_FILE_SIZE = 5 * 1024 * 1024  # 5 MB
@@ -35,15 +43,28 @@ ALLOWED_FILES = {
     "txt": ("text/plain", _is_text),
     "md": ("text/markdown", _is_text),
     "zip": ("application/zip", _is_zip),
-    "docx": ("application/vnd.openxmlformats-officedocument.wordprocessingml.document", _is_zip),
-    "pptx": ("application/vnd.openxmlformats-officedocument.presentationml.presentation", _is_zip),
-    "xlsx": ("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", _is_zip),
+    "docx": (
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        _is_zip,
+    ),
+    "pptx": (
+        "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+        _is_zip,
+    ),
+    "xlsx": (
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        _is_zip,
+    ),
 }
 
 
 class UploadError(Exception):
     """The uploaded file is not allowed. The message is safe to show."""
 
+
+# ---------------------------------------------------------------------
+# Contribution version integrity
+# ---------------------------------------------------------------------
 
 def note_aad(contribution_id, number):
     """Ties an encrypted note to its contribution and version, so it can't be moved."""
@@ -62,7 +83,9 @@ def version_record(version):
         "note_encrypted": version.note_encrypted,
         "created_at": version.created_at,
         # The file hashes are signed too, so swapping a hash in the database shows.
-        "files": sorted([f.stored_name, f.sha256, f.size] for f in version.files),
+        "files": sorted(
+            [f.stored_name, f.sha256, f.size] for f in version.files
+        ),
     }
 
 
@@ -82,16 +105,19 @@ def new_version(contribution, summary, note):
         )
     ).scalar()
     number = (last or 0) + 1
+
     version = ContributionVersion(
         contribution=contribution,
         number=number,
         summary=summary,
         created_at=utcnow(),
     )
+
     if note:
         version.note_encrypted = crypto.encrypt_note(
             note, aad=note_aad(contribution.id, number)
         )
+
     db.session.add(version)
     return version
 
@@ -100,6 +126,7 @@ def read_note(version):
     """Decrypted note, or None if there is none or it fails to decrypt."""
     if version.note_encrypted is None:
         return None
+
     try:
         return crypto.decrypt_note(
             version.note_encrypted,
@@ -109,23 +136,32 @@ def read_note(version):
         return None
 
 
+# ---------------------------------------------------------------------
+# Evidence file handling
+# ---------------------------------------------------------------------
+
 def read_upload(storage):
     """Check an uploaded file. Returns (safe name, bytes, MIME type)."""
     name = secure_filename(storage.filename or "")
     extension = name.rsplit(".", 1)[-1].lower() if "." in name else ""
+
     if extension not in ALLOWED_FILES:
         raise UploadError("That file type is not allowed.")
 
     data = storage.read(MAX_FILE_SIZE + 1)
+
     if not data:
         raise UploadError("The file is empty.")
+
     if len(data) > MAX_FILE_SIZE:
         raise UploadError("The file is larger than 5 MB.")
 
     mime_type, looks_right = ALLOWED_FILES[extension]
+
     # Check the contents, not just the name: a renamed .exe is refused.
     if not looks_right(data):
         raise UploadError("The file's contents do not match its type.")
+
     return name, data, mime_type
 
 
@@ -141,20 +177,24 @@ def store_evidence(version, name, data, mime_type):
     """
     stored_name = secrets.token_hex(16)
     path = evidence_path(stored_name)
+
     blob = crypto.encrypt(data, aad=stored_name.encode())
+
     with open(path, "xb") as f:  # "x": never overwrite an existing file
         f.write(blob)
+
     db.session.add(
         EvidenceFile(
             version=version,
             original_name=name,
             stored_name=stored_name,
-            sha256=crypto.sha256_bytes(data),  # hash of the original, checked on download
+            sha256=crypto.sha256_bytes(data),
             size=len(data),
             mime_type=mime_type,
             uploaded_at=utcnow(),
         )
     )
+
     return path
 
 
@@ -170,8 +210,14 @@ def get_evidence(group_id, file_id):
     """An evidence file, only if it belongs to a task in this group."""
     return db.session.execute(
         db.select(EvidenceFile)
-        .join(ContributionVersion, EvidenceFile.version_id == ContributionVersion.id)
-        .join(Contribution, ContributionVersion.contribution_id == Contribution.id)
+        .join(
+            ContributionVersion,
+            EvidenceFile.version_id == ContributionVersion.id,
+        )
+        .join(
+            Contribution,
+            ContributionVersion.contribution_id == Contribution.id,
+        )
         .join(Task, Contribution.task_id == Task.id)
         .where(EvidenceFile.id == file_id, Task.group_id == group_id)
     ).scalar_one_or_none()
@@ -183,12 +229,17 @@ def open_evidence(evidence):
     try:
         with open(evidence_path(evidence.stored_name), "rb") as f:
             blob = f.read()
+
         data = crypto.decrypt(blob, aad=evidence.stored_name.encode())
+
     except (OSError, crypto.CryptoError):
         return None
+
     if crypto.sha256_bytes(data) != evidence.sha256:
         return None
+
     # The hash in the database is itself covered by the version's signature.
     if not verify_version(evidence.version):
         return None
+
     return data

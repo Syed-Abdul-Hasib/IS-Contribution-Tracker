@@ -1,44 +1,80 @@
+
 {% extends "base.html" %}
 
 {% block title %}Contribution - Contribution Tracker{% endblock %}
 
 {% block content %}
-<p class="back-link"><a href="{{ url_for('index') }}">&larr; Back to dashboard</a></p>
+
+<p class="back-link">
+    <a href="{{ url_for('index') }}">&larr; Back to dashboard</a>
+</p>
 
 <div class="page-header">
     <div>
         <h1>{{ contribution.task.title }}</h1>
         <p class="meta">By {{ contribution.user.username }}</p>
     </div>
+
     {% if is_owner %}
-    <a class="btn" href="{{ url_for('contributions.edit', group_id=group_id, contribution_id=contribution.id) }}">Edit (saves a new version)</a>
+    <a class="btn" href="{{ url_for('contributions.edit', group_id=group_id, contribution_id=contribution.id) }}">
+        Edit (saves a new version)
+    </a>
     {% endif %}
 </div>
 
 <section class="dashboard-section">
     <h2>Versions</h2>
+
     {% for item in versions %}
     <div class="dashboard-card version-card{% if not item.valid %} tampered{% endif %}">
+
         <div class="version-header">
             <h3>Version {{ item.version.number }}</h3>
+
             {% if item.valid %}
             <span class="badge badge-ok">signature valid</span>
             {% else %}
-            <span class="badge badge-bad">SIGNATURE FAILED, this version was changed outside the app</span>
+            <span class="badge badge-bad">
+                SIGNATURE FAILED, this version was changed outside the app
+            </span>
             {% endif %}
         </div>
+
         <p class="summary">{{ item.version.summary }}</p>
-        <p class="meta">Saved {{ item.version.created_at.strftime("%Y-%m-%d %H:%M") }} UTC</p>
-        {% if item.note %}
-        <p class="note"><strong>Private note:</strong> {{ item.note }}</p>
+
+        {% if item.history %}
+        <p class="meta">
+            Edited by {{ item.history.editor }}
+            on {{ item.history.timestamp.strftime("%Y-%m-%d %H:%M") }} UTC
+        </p>
+        {% else %}
+        <p class="meta">
+            Saved {{ item.version.created_at.strftime("%Y-%m-%d %H:%M") }} UTC
+        </p>
         {% endif %}
+
+        {% if item.note %}
+        <p class="note">
+            <strong>Private note:</strong> {{ item.note }}
+        </p>
+        {% endif %}
+
         {% for file in item.version.files %}
         <p class="evidence">
-            Evidence: <a href="{{ url_for('contributions.download', group_id=group_id, file_id=file.id) }}">{{ file.original_name }}</a>
-            <span class="meta">({{ (file.size / 1024) | round(1) }} KB, SHA-256 {{ file.sha256[:12] }}…)</span>
+            Evidence:
+            <a href="{{ url_for('contributions.download', group_id=group_id, file_id=file.id) }}">
+                {{ file.original_name }}
+            </a>
+
+            <span class="meta">
+                ({{ (file.size / 1024) | round(1) }} KB,
+                SHA-256 {{ file.sha256[:12] }}…)
+            </span>
         </p>
         {% endfor %}
+
     </div>
     {% endfor %}
 </section>
+
 {% endblock %}

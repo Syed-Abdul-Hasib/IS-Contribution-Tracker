@@ -48,6 +48,24 @@
                 Deadline:
                 {{ task.deadline.strftime("%Y-%m-%d %H:%M") if task.deadline else "No deadline" }}
             </p>
+
+            <a href="{{ url_for('contributions.new', group_id=task.group_id, task_id=task.id) }}">
+                Log Work
+            </a>
+
+            <h4>My Contribution History</h4>
+
+            {% for contribution in task.contributions %}
+                {% if contribution.user_id == current_user.id %}
+                    <p>
+                        <a href="{{ url_for('contributions.view', group_id=task.group_id, contribution_id=contribution.id) }}">
+                            View Contribution
+                        </a>
+                    </p>
+                {% endif %}
+            {% else %}
+                <p>No contributions recorded yet.</p>
+            {% endfor %}
         </div>
     {% else %}
         <p>No tasks have been assigned to you yet.</p>
