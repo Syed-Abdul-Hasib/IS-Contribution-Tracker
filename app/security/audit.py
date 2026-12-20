@@ -1,12 +1,15 @@
 """Tamper-evident audit log.
 
-Every row of activity_log stores the hash of the row before it
-(crypto.next_hash), so changing or deleting an old row breaks the chain.
+Every row of activity_log stores a keyed hash (HMAC) that covers the row before
+it (crypto.next_hash), so changing or deleting an old row breaks the chain, and
+only someone holding the secret key can repair it.
 On SQLite the table is also made append-only with triggers, and a unique
 index on prev_hash makes it impossible for two rows to follow the same row.
 
 Call log_event() AFTER committing your own changes. It commits by itself.
 """
+import os
+
 from flask import current_app, has_request_context, request
 from sqlalchemy import DDL, event
 from sqlalchemy.exc import IntegrityError
@@ -114,3 +117,45 @@ def verify_log():
     head = rows[-1].entry_hash if rows else crypto.GENESIS_HASH
     return ok, bad_id, len(rows), head
 
+
+
+# --------------------------------------------------------------------------
+# Anchor: a copy of the log's head kept OUTSIDE the database
+# --------------------------------------------------------------------------
+# A chain can prove that nothing inside it was changed, but it cannot show that
+# the newest entries were cut off. The anchor file remembers "entry number N had
+# hash H". If a later check cannot find that same entry, history was removed or
+# rewritten. Keep the file on another machine or in a place the app cannot write.
+def check_anchor(path):
+    """Compare the log with the anchor file. Returns (ok, message).
+
+    A missing file is fine (the first run creates it).
+    """
+    if not os.path.exists(path):
+        return True, "no anchor yet"
+    try:
+        with open(path, encoding="utf-8") as f:
+            count_text, saved_hash = f.read().split()[:2]
+        count = int(count_text)
+    except (OSError, ValueError):
+        return False, f"anchor file {path} is unreadable or damaged"
+    if count == 0:
+        return True, "anchor was taken on an empty log"
+    row = db.session.execute(
+        db.select(ActivityLog.entry_hash).order_by(ActivityLog.id).offset(count - 1).limit(1)
+    ).scalar_one_or_none()
+    if row is None:
+        total = db.session.execute(db.select(db.func.count(ActivityLog.id))).scalar_one()
+        return False, (f"the anchor remembers {count} entries but the log has only {total}: "
+                       "entries were removed")
+    if row != saved_hash:
+        return False, f"entry number {count} is not the one saved in the anchor: history was rewritten"
+    return True, f"entry number {count} matches the anchor"
+
+
+def save_anchor(path, count, head):
+    """Write the new anchor next to the old one, then swap it in (never half-written)."""
+    temp = f"{path}.tmp"
+    with open(temp, "w", encoding="utf-8") as f:
+        f.write(f"{count} {head}\n")
+    os.replace(temp, path)

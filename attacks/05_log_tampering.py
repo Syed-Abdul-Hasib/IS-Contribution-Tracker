@@ -2,6 +2,9 @@
 
 Run from the repo root:   python attacks/05_log_tampering.py
 """
+import hashlib
+import json
+import os
 import sqlite3
 from datetime import datetime
 
@@ -42,17 +45,24 @@ def drop_triggers(lab):
         "DROP TRIGGER IF EXISTS activity_log_no_delete")
 
 
-def rewrite_whole_chain(lab):
-    """What an attacker with ONLY database access can do: recompute every hash.
-    The chain is plain SHA-256 with no secret, so anyone can."""
+def plain_hash(previous, stamp, user_id, group_id, action, details):
+    """What the chain used to be, and the best an attacker WITHOUT the key can try."""
+    payload = json.dumps([previous, stamp.isoformat(), user_id, group_id, action, details],
+                         separators=(",", ":")).encode()
+    return hashlib.sha256(payload).hexdigest()
+
+
+def rewrite_whole_chain(lab, hash_function=plain_hash):
+    """Recompute every hash after an edit. Without the secret key, the attacker can
+    only use plain SHA-256."""
     connection = sqlite3.connect(lab.db_path)
     rows = connection.execute(
         "SELECT id, timestamp, user_id, group_id, action, details FROM activity_log ORDER BY id"
     ).fetchall()
     previous = crypto.GENESIS_HASH
     for row_id, timestamp, user_id, group_id, action, details in rows:
-        new_hash = crypto.next_hash(previous, datetime.fromisoformat(timestamp),
-                                    user_id, group_id, action, details)
+        new_hash = hash_function(previous, datetime.fromisoformat(timestamp),
+                                 user_id, group_id, action, details)
         connection.execute("UPDATE activity_log SET prev_hash = ?, entry_hash = ? WHERE id = ?",
                            (previous, new_hash, row_id))
         previous = new_hash
@@ -111,39 +121,55 @@ ok2, bad2, _, _ = verdict(lab2)
 r.check("Delete a middle entry to hide an event: the gap is detected", not ok2,
         f"verify-chain says: first broken entry is id {bad2} (the entry after the hole)")
 
-# ----------------------------------------------- the honest weak spots
-r.section("3. Weak spots of a chain with no secret key (findings)")
+# ------------------------------------------------ no key, no luck
+r.section("3. Someone with the database file but NOT the secret key")
 lab3 = new_lab()
-_, _, _, head3 = verdict(lab3)
+anchor3 = os.path.join(lab3.tmp, "anchor.txt")
+runner3 = lab3.app.test_cli_runner()
+runner3.invoke(args=["verify-chain", "--anchor", anchor3])        # the saved copy of the log's head
 last_ids = [row[0] for row in lab3.log_rows()][-2:]
 drop_triggers(lab3)
 raw(lab3, f"DELETE FROM activity_log WHERE id >= {last_ids[0]}")
-ok3, _, _, head3_after = verdict(lab3)
-r.check("Delete the NEWEST entries (erase the end of the story): verify-chain notices", not ok3,
-        f"verify-chain alone says OK={ok3}; a saved head hash would differ: {head3_after != head3}")
+plain = runner3.invoke(args=["verify-chain"])
+anchored = runner3.invoke(args=["verify-chain", "--anchor", anchor3])
+r.check("Delete the NEWEST entries (erase the end of the story): caught by the off-server anchor",
+        anchored.exit_code == 1,
+        f"verify-chain alone says exit {plain.exit_code} (it cannot see this); "
+        f"with --anchor: exit {anchored.exit_code}, {anchored.output.strip()}")
 
 lab4 = new_lab()
-_, _, _, head4 = verdict(lab4)
 drop_triggers(lab4)
 raw(lab4, "UPDATE activity_log SET details = 'ip=10.0.0.1 | nothing happened' WHERE action = 'login_failed'")
 rewrite_whole_chain(lab4)
-ok4, _, _, head4_after = verdict(lab4)
-r.check("Edit an entry AND recompute every hash after it (no key needed): verify-chain notices", not ok4,
-        f"verify-chain alone says OK={ok4}; a saved head hash would differ: {head4_after != head4}")
+ok4, bad4, _, _ = verdict(lab4)
+r.check("Edit an entry AND recompute every hash after it (plain SHA-256, no key): detected", not ok4,
+        f"verify-chain says: first broken entry is id {bad4}")
 
 lab5 = new_lab()
-_, _, _, head5 = verdict(lab5)
-last_hash = lab5.log_rows() and lab5.sql("SELECT entry_hash FROM activity_log ORDER BY id DESC LIMIT 1")[0][0]
+last_hash = lab5.sql("SELECT entry_hash FROM activity_log ORDER BY id DESC LIMIT 1")[0][0]
 stamp = datetime(2026, 12, 1, 3, 0, 0)
 forged = "ip=127.0.0.1 | forged: alice downloaded the exam answers"
-forged_hash = crypto.next_hash(last_hash, stamp, 2, 1, "evidence_downloaded", forged)
 raw(lab5, ("INSERT INTO activity_log (timestamp, user_id, group_id, action, details, prev_hash, entry_hash) "
            "VALUES (?, 2, 1, 'evidence_downloaded', ?, ?, ?)",
-           (stamp.isoformat(sep=" "), forged, last_hash, forged_hash)))
-ok5, _, count5, head5_after = verdict(lab5)
-r.check("Append a forged entry that blames alice (INSERT is allowed; the hash needs no key)", not ok5,
-        f"verify-chain alone says OK={ok5} for {count5} entries; a saved head hash would differ: "
-        f"{head5_after != head5}")
+           (stamp.isoformat(sep=" "), forged, last_hash,
+            plain_hash(last_hash, stamp, 2, 1, "evidence_downloaded", forged))))
+ok5, bad5, count5, _ = verdict(lab5)
+r.check("Append a forged entry that blames alice (INSERT is allowed, but the hash needs the key): detected",
+        not ok5, f"verify-chain says: first broken entry is id {bad5} (of {count5})")
+
+lab6 = new_lab()
+anchor6 = os.path.join(lab6.tmp, "anchor.txt")
+lab6.app.test_cli_runner().invoke(args=["verify-chain", "--anchor", anchor6])
+key = bytes.fromhex(lab6.hmac_key)
+drop_triggers(lab6)
+raw(lab6, "UPDATE activity_log SET details = 'ip=10.0.0.1 | nothing happened' WHERE action = 'login_failed'")
+rewrite_whole_chain(lab6, lambda *a: crypto.next_hash(*a, key=key))
+ok6, _, _, _ = verdict(lab6)
+caught = lab6.app.test_cli_runner().invoke(args=["verify-chain", "--anchor", anchor6])
+r.limit("Someone who ALSO steals HMAC_KEY can rebuild the chain: verify-chain alone says OK",
+        f"chain valid: {ok6}. The off-server anchor still exposes changes to anything older than its "
+        f"last update (exit {caught.exit_code}). Keep HMAC_KEY out of the database and backups, "
+        "and keep the anchor on another machine.")
 
 # ---------------------------------------------------------- alerting
 r.section("4. Logging AND alerting (the 2025 wording of this category)")
@@ -151,9 +177,18 @@ actions = {row[3] for row in lab.log_rows()}
 needed = {"login", "login_failed", "access_denied_group", "access_denied_owner", "contribution_created"}
 r.check("Security events are recorded: logins, failures, denials, uploads", needed <= actions,
         ", ".join(sorted(actions)))
-r.check("Tampering is checked on a schedule and someone is alerted", False,
-        "verify-chain only runs when a person types it: no scheduled job, no alert "
-        "(the design report promised a periodic verification job)")
+
+lab7 = new_lab()
+anchor7 = os.path.join(lab7.tmp, "anchor.txt")
+runner7 = lab7.app.test_cli_runner()
+clean = runner7.invoke(args=["verify-chain", "--anchor", anchor7])
+drop_triggers(lab7)
+raw(lab7, "UPDATE activity_log SET action = 'x' WHERE id = 1")
+broken = runner7.invoke(args=["verify-chain", "--anchor", anchor7])
+r.check("An unattended check (cron or a timer) can alert: exit code 0 when clean, 1 on tampering",
+        clean.exit_code == 0 and broken.exit_code == 1,
+        f"clean run: exit {clean.exit_code}; after tampering: exit {broken.exit_code}. "
+        "Schedule it with the cron line in docs/audit-log-check.md")
 
 secrets_to_find = [lab.SECRET_NOTE] + list(lab.passwords.values())
 leaked = [row for row in lab.log_rows() if any(word in row[4] for word in secrets_to_find)]

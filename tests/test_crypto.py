@@ -140,18 +140,18 @@ def make_chain(n=4):
     for i in range(1, n + 1):
         fields = dict(timestamp=f"2026-01-0{i}T10:00:00", user_id=i, group_id=1,
                       action="contribution_created", details=f"id={i}")
-        h = crypto.next_hash(prev, **fields)
+        h = crypto.next_hash(prev, key=KEY, **fields)
         entries.append(SimpleNamespace(id=i, prev_hash=prev, entry_hash=h, **fields))
         prev = h
     return entries
 
 
 def test_good_chain_verifies():
-    assert crypto.verify_chain(make_chain()) == (True, None)
+    assert crypto.verify_chain(make_chain(), KEY) == (True, None)
 
 
 def test_empty_chain_verifies():
-    assert crypto.verify_chain([]) == (True, None)
+    assert crypto.verify_chain([], KEY) == (True, None)
 
 
 @pytest.mark.parametrize("field,value", [
@@ -161,7 +161,7 @@ def test_empty_chain_verifies():
 def test_editing_an_entry_is_detected(field, value):
     chain = make_chain()
     setattr(chain[1], field, value)
-    assert crypto.verify_chain(chain) == (False, 2)
+    assert crypto.verify_chain(chain, KEY) == (False, 2)
 
 
 def test_editing_entry_and_its_hash_breaks_next_link():
@@ -169,32 +169,32 @@ def test_editing_entry_and_its_hash_breaks_next_link():
     chain[1].details = "forged"
     chain[1].entry_hash = crypto.next_hash(
         chain[1].prev_hash, chain[1].timestamp, chain[1].user_id,
-        chain[1].group_id, chain[1].action, chain[1].details)
-    assert crypto.verify_chain(chain) == (False, 3)
+        chain[1].group_id, chain[1].action, chain[1].details, key=KEY)
+    assert crypto.verify_chain(chain, KEY) == (False, 3)
 
 
 def test_deleting_a_middle_entry_is_detected():
     chain = make_chain()
     del chain[1]
-    assert crypto.verify_chain(chain) == (False, 3)
+    assert crypto.verify_chain(chain, KEY) == (False, 3)
 
 
 def test_deleting_the_first_entry_is_detected():
     chain = make_chain()
     del chain[0]
-    assert crypto.verify_chain(chain) == (False, 2)
+    assert crypto.verify_chain(chain, KEY) == (False, 2)
 
 
 def test_reordering_entries_is_detected():
     chain = make_chain()
     chain[1], chain[2] = chain[2], chain[1]
-    assert crypto.verify_chain(chain)[0] is False
+    assert crypto.verify_chain(chain, KEY)[0] is False
 
 
 def test_changed_hash_value_is_detected():
     chain = make_chain()
     chain[2].entry_hash = flip_hex(chain[2].entry_hash)
-    assert crypto.verify_chain(chain) == (False, 3)
+    assert crypto.verify_chain(chain, KEY) == (False, 3)
 
 
 def flip_hex(h):
@@ -202,6 +202,39 @@ def flip_hex(h):
 
 
 def test_field_boundaries_cannot_be_shifted():
-    a = crypto.next_hash("p", "t", 1, 1, "a|b", "c")
-    b = crypto.next_hash("p", "t", 1, 1, "a", "b|c")
+    a = crypto.next_hash("p", "t", 1, 1, "a|b", "c", key=KEY)
+    b = crypto.next_hash("p", "t", 1, 1, "a", "b|c", key=KEY)
     assert a != b
+
+
+# ---- the chain needs the secret key ---------------------------------------
+def test_chain_hash_depends_on_the_key():
+    args = ("p", "2026-01-01T10:00:00", 1, 1, "login", "d")
+    assert crypto.next_hash(*args, key=KEY) != crypto.next_hash(*args, key=OTHER_KEY)
+
+
+def test_chain_cannot_be_checked_with_the_wrong_key():
+    assert crypto.verify_chain(make_chain(), OTHER_KEY)[0] is False
+
+
+def test_plain_sha256_recomputation_does_not_pass():
+    """What someone with only the database could do: recompute with plain SHA-256."""
+    import hashlib
+    import json
+
+    chain = make_chain()
+    previous = crypto.GENESIS_HASH
+    for entry in chain:
+        payload = json.dumps(
+            [previous, entry.timestamp, entry.user_id, entry.group_id, entry.action, entry.details],
+            separators=(",", ":")).encode()
+        entry.prev_hash = previous
+        entry.entry_hash = hashlib.sha256(payload).hexdigest()
+        previous = entry.entry_hash
+    assert crypto.verify_chain(chain, KEY) == (False, 1)
+
+
+def test_chain_key_is_separate_from_the_record_signing_key():
+    record = {"a": 1}
+    assert crypto._chain_key(KEY) != KEY
+    assert crypto.sign_record(record, KEY) != crypto.next_hash("p", "t", 1, 1, "a", "b", key=KEY)
