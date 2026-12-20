@@ -269,7 +269,19 @@ also steals `HMAC_KEY` can rebuild it, which the anchor kept elsewhere still exp
 In `04_evidence_swap.py` the task edited in A08-17 is now put back afterwards; before, it stayed
 tampered and made A08-19 pass for the wrong reason.
 
-![Final run](../screenshots/ALL-run-all-after-fixes.png)
+Output of the final run, 20 December 2026:
+
+```text
+script                OWASP item                                     held  broke  limit  secs
+---------------------------------------------------------------------------------------------
+01_idor.py            A01  Broken Access Control                       48      0      0     5
+02_sql_injection.py   A05  Injection (SQL)                             33      0      0     8
+03_xss.py             A05  Injection (XSS, templates, files)           35      0      0     5
+04_evidence_swap.py   A08  Software or Data Integrity Failures         19      0      1     4
+05_log_tampering.py   A09  Security Logging and Alerting Failures      16      0      1    20
+---------------------------------------------------------------------------------------------
+TOTAL                                                                 151      0      2
+```
 
 ---
 
