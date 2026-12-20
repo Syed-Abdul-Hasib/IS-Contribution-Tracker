@@ -1,7 +1,7 @@
 # Final presentation
 
-- Deck: `slides.html` (open in Chrome, press F11) or `slides.pdf`
-- 15 slides, about 10 minutes plus the live demo (`../demo.md`)
+- Deck: `slides.pptx` (PowerPoint, with these notes on each slide), `slides.pdf`, or `slides.html`
+- 23 slides, about 13 minutes including the live demo (`../demo.md`)
 
 To rebuild the PDF after editing the HTML:
 
@@ -14,21 +14,29 @@ google-chrome --headless=new --no-pdf-header-footer --allow-file-access-from-fil
 
 | # | Slide | Who | What to say |
 |---|---|---|---|
-| 1 | Cover | Hasib | Name the project and the three of us. |
-| 2 | "I did that part." | Hasib | Everyone has had this argument at the end of a group project. |
-| 3 | The problem | Hasib | Shared sheets and chats can be edited by anyone, and nothing shows the edit. |
-| 4 | Three promises | Hasib | Private, unaltered, attributable: confidentiality, integrity, and accountability. |
-| 5 | What it looks like | Huzaifa | Dashboard, then a contribution: edits add versions, old ones stay. |
-| 6 | How it works | Huzaifa | Checks on every request (HTTPS, login, CSRF, role), then signed and encrypted storage. |
-| 7 | The cryptography | Zainab | One tool per job, and why each one fits. Keys live only in `.env`. |
-| 8 | Live demo | All | Switch to the browser and follow `docs/demo.md`. |
-| 9 | Change one row | Hasib | Show the red cards from the demo again if the demo ran short. |
-| 10 | We attacked ours | Zainab | Five scripts, one per OWASP item, all against a throwaway copy. |
-| 11 | Results | Zainab | 150 stopped, 0 worked. The 2 limits need the server's secret key. |
-| 12 | Seven fixes | Huzaifa | Each finding became an issue and a fix; all are closed. |
-| 13 | Honest limits | Hasib | What a stolen key or a wiped server can still do, and the mitigation. |
-| 14 | Who did what | All | Nine turns, each a branch and a pull request in the history. |
-| 15 | Close | Hasib | Repository link, questions. |
+| 1 | Title | Hasib | Name the project and the three of us. |
+| 2 | Project Members | Hasib | Who built which part. |
+| 3 | Motivation of the project | Hasib | Shared sheets can be rewritten by anyone; the main attacker is a group member. |
+| 4 | Objectives/Features | Huzaifa | Groups, tasks, versions, evidence, report; and the security objective. |
+| 5 | Security Services | Zainab | Each service and what provides it. The log is accountability, not legal non-repudiation. |
+| 6 | Security Architecture | Huzaifa | Request path: HTTPS, login, CSRF, group and role check; then signed, encrypted storage. Name the stack. |
+| 7 | Mechanisms: login and web | Zainab | bcrypt, lockout, rate limit, cookie flags, CSRF, CSP, HTTPS. |
+| 8 | Mechanisms: access control | Huzaifa | Queries filtered by group; 403 and 404 are both logged; only the leader marks done. |
+| 9 | Mechanisms: cryptography | Zainab | One tool per job. Keys live only in `.env`. |
+| 10 | Mechanisms: activity log | Zainab | Keyed chain, triggers, anchor file, the two verify commands. |
+| 11 | OWASP: assets and attackers | Hasib | What we protect and from whom; server compromise is out of scope. |
+| 12 | OWASP: Top 10:2025 items | Zainab | The four items we chose, the threat and defence for each, attacks per script. |
+| 13 | OWASP: results | Zainab | 151 stopped, 0 worked, 2 limits that need the key; 7 problems found and fixed. |
+| 14 | OWASP: what the attacks found | Huzaifa | Each finding became an issue and a fix; all are closed. |
+| 15 | Testing | Zainab | 157 tests and what each group of tests proves. |
+| 16 | STRIDE | Huzaifa | One real threat per letter and the defence that answers it. |
+| 17 | Demo | All | Switch to the browser and follow `docs/demo.md`. |
+| 18 | Demo: new version | Hasib | Backup if the live demo fails: two signed versions. |
+| 19 | Demo: row changed | Hasib | One UPDATE in SQLite and the signature fails. |
+| 20 | Demo: version deleted | Hasib | One DELETE; the log still says it was saved. |
+| 21 | Demo: report | Huzaifa | Points count only for done tasks; both tampered members are flagged. |
+| 22 | Conclusions | Hasib | What it catches, and the honest limits. |
+| 23 | Questions | All | Each of us must be able to explain any slide. |
 
 ## Likely questions
 
