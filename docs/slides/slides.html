@@ -1,0 +1,422 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Contribution Tracker: final presentation</title>
+<!-- One slide per <section>, 1920 x 1080. Open in Chrome and print to PDF
+     (no margins, background graphics on), or use the command in presentation.md. -->
+<style>
+  @page { size: 1920px 1080px; margin: 0; }
+  :root {
+    --blue: #2541ef;
+    --blue-2: #4f6bff;
+    --sky: #4aa8ff;
+    --ink: #0b0f1a;
+    --night: #070b14;
+    --paper: #eef1f8;
+    --card: #ffffff;
+    --soft: #5b6478;
+    --mute: #8a93a6;
+    --line: #dde2ee;
+    --green: #16a34a;
+    --red: #dc2626;
+    --amber: #eab308;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { background: #222; }
+  body { font-family: "Ubuntu Sans", "Noto Sans", Arial, sans-serif; color: var(--ink); }
+
+  section {
+    width: 1920px; height: 1080px; position: relative; overflow: hidden;
+    padding: 124px 140px 0; background: var(--paper);
+    page-break-after: always; break-after: page;
+    margin: 0 auto 24px;
+  }
+  @media print { section { margin: 0; } html, body { background: none; } }
+  section.blue { background: var(--blue); color: #fff; }
+  section.dark { background: var(--night); color: #fff; }
+
+  .kicker {
+    font-family: "Ubuntu Sans Mono", "DejaVu Sans Mono", monospace;
+    font-size: 26px; letter-spacing: 5px; text-transform: uppercase; color: var(--mute);
+    margin-bottom: 40px;
+  }
+  .blue .kicker { color: #c9d1ff; }
+  .dark .kicker { color: #8b93a3; }
+
+  .h {
+    font-family: "Noto Sans Display", "Noto Sans", sans-serif; font-weight: 900;
+    font-size: 84px; line-height: 1.02; letter-spacing: -3.5px;
+  }
+  .h .b { color: var(--blue); }
+  .dark .h .b { color: var(--sky); }
+  .sub { font-size: 36px; color: var(--soft); margin-top: 28px; line-height: 1.35; }
+  .blue .sub { color: #dfe4ff; }
+  .dark .sub { color: #b7bfcd; }
+
+  .card { background: var(--card); border-radius: 36px; padding: 44px 46px; }
+  .row { display: flex; gap: 32px; }
+  .row > * { flex: 1; }
+  .bottom { position: absolute; left: 140px; right: 140px; bottom: 96px; }
+  .source { position: absolute; left: 140px; bottom: 44px; font-size: 22px; color: var(--mute); }
+  .dark .source { color: #6f7889; }
+
+  .pill { display: inline-block; border-radius: 999px; padding: 12px 28px; font-size: 28px;
+          font-weight: 600; margin-right: 14px; }
+  .pill.green { background: var(--green); color: #fff; }
+  .pill.red { background: var(--red); color: #fff; }
+  .pill.amber { background: var(--amber); color: #2b2100; }
+  .pill.blue { background: var(--blue); color: #fff; }
+  .pill.ghost { background: rgba(255,255,255,.14); color: #fff; border: 2px solid rgba(255,255,255,.28); }
+  .pill.ghost b { color: var(--sky); margin-right: 10px; }
+
+  /* cover */
+  .logo { width: 124px; height: 124px; border-radius: 30px; background: rgba(255,255,255,.16);
+          display: flex; align-items: center; justify-content: center; margin-bottom: 64px; }
+  .brand { font-family: "Noto Sans Display", sans-serif; font-weight: 900; font-size: 176px;
+           letter-spacing: -8px; line-height: .95; }
+  .tag { font-size: 52px; font-weight: 500; margin-top: 48px; }
+  .foot { position: absolute; left: 140px; right: 140px; bottom: 64px; display: flex;
+          justify-content: space-between; font-size: 28px; color: #c9d1ff; }
+
+  /* big quote */
+  .quote { font-family: "Noto Sans Display", sans-serif; font-weight: 900; font-size: 200px;
+           letter-spacing: -9px; line-height: .95; margin-top: 150px; }
+  .quote small { display: block; font-family: "Ubuntu Sans", sans-serif; font-weight: 400;
+                 font-size: 48px; letter-spacing: 0; color: #b7bfcd; margin-top: 56px; }
+
+  /* problem cards */
+  .card h3 { font-family: "Noto Sans Display", sans-serif; font-weight: 800; font-size: 46px;
+             letter-spacing: -1.2px; }
+  .card .muted { font-size: 30px; color: var(--mute); margin-top: 8px; }
+  .chat { margin-top: 40px; display: flex; flex-direction: column; gap: 18px; }
+  .bubble { background: #f1f3f8; border-radius: 22px; padding: 18px 26px; font-size: 28px; width: fit-content; }
+  .bubble.r { align-self: flex-end; background: #fde8e8; color: #9b1c1c; }
+  .ledger { margin-top: 40px; border: 2px solid var(--line); border-radius: 20px; overflow: hidden; }
+  .ledger div { display: flex; justify-content: space-between; padding: 16px 26px; font-size: 26px;
+                border-top: 2px solid var(--line); }
+  .ledger div:first-child { border-top: 0; }
+  .ok { color: var(--green); font-weight: 700; }
+  .bad { color: var(--red); font-weight: 700; }
+
+  /* promise cards */
+  .icon { width: 96px; height: 96px; border-radius: 26px; background: var(--paper);
+          display: flex; align-items: center; justify-content: center; margin-bottom: 110px; }
+  .promise { font-family: "Noto Sans Display", sans-serif; font-weight: 900; font-size: 56px;
+             letter-spacing: -2px; line-height: 1.04; }
+  .promise-sub { font-size: 28px; color: var(--soft); margin-top: 18px; line-height: 1.35; }
+
+  /* screenshots */
+  .shot { border-radius: 30px; overflow: hidden; background: #fff; position: relative;
+          box-shadow: 0 30px 60px -30px rgba(10,20,60,.35); }
+  .shot img { width: 100%; display: block; }
+  .cap { position: absolute; left: 26px; bottom: 26px; background: rgba(11,15,26,.88); color: #fff;
+         border-radius: 999px; padding: 16px 30px; font-size: 30px; font-weight: 600; }
+  .cap.red { background: var(--red); }
+
+  /* flow */
+  .flow { display: flex; align-items: center; gap: 28px; margin-top: 72px; }
+  .col { display: flex; flex-direction: column; gap: 20px; width: 520px; }
+  .item { background: #fff; border-radius: 24px; padding: 24px 30px; }
+  .item b { display: block; font-size: 32px; }
+  .item span { font-size: 25px; color: var(--mute); }
+  .item.blue { background: var(--blue); color: #fff; }
+  .item.blue span { color: #d5dcff; }
+  .arrow { font-size: 54px; color: var(--mute); }
+  .engine { background: var(--night); color: #fff; border-radius: 36px; width: 470px; height: 470px;
+            display: flex; flex-direction: column; align-items: center; justify-content: center;
+            text-align: center; padding: 40px; }
+  .engine h3 { font-family: "Noto Sans Display", sans-serif; font-weight: 900; font-size: 62px;
+               letter-spacing: -2.5px; line-height: 1; }
+  .engine p { font-size: 27px; color: #b7bfcd; margin-top: 22px; line-height: 1.35; }
+
+  /* crypto table */
+  .keys { margin-top: 64px; display: grid; grid-template-columns: repeat(5, 1fr); gap: 24px; }
+  .key { background: #fff; border-radius: 28px; padding: 34px 32px; height: 420px; display: flex;
+         flex-direction: column; }
+  .key .what { font-size: 26px; color: var(--mute); }
+  .key .algo { font-family: "Noto Sans Display", sans-serif; font-weight: 900; font-size: 44px;
+               letter-spacing: -1.5px; margin: 14px 0 0; line-height: 1.05; }
+  .key .why { font-size: 25px; color: var(--soft); margin-top: auto; line-height: 1.35; }
+  .key.hi { background: var(--blue); color: #fff; }
+  .key.hi .what, .key.hi .why { color: #d5dcff; }
+
+  /* numbered columns on dark */
+  .cols3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 36px; }
+  .cols5 { display: grid; grid-template-columns: repeat(5, 1fr); gap: 30px; }
+  .num { border-top: 6px solid var(--sky); padding-top: 30px; }
+  .num .n { font-family: "Ubuntu Sans Mono", monospace; font-size: 30px; color: var(--sky); }
+  .num h4 { font-family: "Noto Sans Display", sans-serif; font-weight: 800; font-size: 42px;
+            letter-spacing: -1.2px; line-height: 1.08; margin-top: 16px; }
+  .num p { font-size: 27px; color: #b7bfcd; margin-top: 16px; line-height: 1.35; }
+  .num .big { font-family: "Noto Sans Display", sans-serif; font-weight: 900; font-size: 96px;
+              letter-spacing: -4px; color: #fff; margin-top: 10px; line-height: 1; }
+
+  /* stats */
+  .stat { border-radius: 36px; padding: 48px 44px; background: #fff; height: 330px; }
+  .stat .v { font-family: "Noto Sans Display", sans-serif; font-weight: 900; font-size: 150px;
+             letter-spacing: -7px; line-height: .95; }
+  .stat .l { font-size: 32px; color: var(--soft); margin-top: 26px; line-height: 1.3; }
+  .stat.hi { background: var(--blue); color: #fff; }
+  .stat.hi .l { color: #dfe4ff; }
+
+  /* fixes list */
+  .fixes { margin-top: 56px; background: #fff; border-radius: 36px; padding: 14px 48px; }
+  .fix { display: grid; grid-template-columns: 120px 1fr 430px 150px; align-items: center;
+         padding: 22px 0; border-top: 2px solid var(--line); font-size: 29px; }
+  .fix:first-child { border-top: 0; }
+  .fix .id { font-family: "Ubuntu Sans Mono", monospace; color: var(--mute); }
+  .fix .how { color: var(--soft); font-size: 26px; }
+  .tick { justify-self: end; background: #dcfce7; color: #166534; border-radius: 999px; padding: 8px 22px;
+          font-size: 24px; font-weight: 700; }
+
+  /* team */
+  .person h3 { font-family: "Noto Sans Display", sans-serif; font-weight: 900; font-size: 52px;
+               letter-spacing: -2px; }
+  .person .role { font-size: 27px; color: var(--blue); font-weight: 600; margin-top: 6px; }
+  .person ul { list-style: none; margin-top: 34px; }
+  .person li { font-size: 28px; color: var(--soft); padding: 14px 0; border-top: 2px solid var(--line); }
+</style>
+</head>
+<body>
+
+<!-- 1. Cover -->
+<section class="blue">
+  <div class="logo">
+    <svg width="64" height="64" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2"
+         stroke-linecap="round" stroke-linejoin="round">
+      <path d="M12 2l8 3v6c0 5-3.4 9.4-8 11-4.6-1.6-8-6-8-11V5l8-3z"/><path d="M8.5 12l2.5 2.5 4.5-5"/>
+    </svg>
+  </div>
+  <div class="brand">Contribution<br>Tracker</div>
+  <div class="tag">Who did what in a group project, and proof nobody changed it.</div>
+  <div class="foot">
+    <span>Syed Abdul Hasib · Huzaifa Sajid · Zainab Waqas</span>
+    <span>CS-353 Information Security, NUST SEECS, Fall 2026</span>
+  </div>
+</section>
+
+<!-- 2. Hook -->
+<section class="dark">
+  <div class="kicker">Every group project, at the end</div>
+  <div class="quote">“I did that part.”
+    <small>And nobody can prove otherwise.</small>
+  </div>
+</section>
+
+<!-- 3. Problem -->
+<section>
+  <div class="kicker">The problem</div>
+  <div class="h">Group records are easy to rewrite.<br><span class="b">Hard to check.</span></div>
+  <div class="row bottom">
+    <div class="card">
+      <h3>What groups use</h3>
+      <div class="muted">A shared sheet and a chat</div>
+      <div class="chat">
+        <div class="bubble">I finished the login page last week</div>
+        <div class="bubble r">The sheet says I did it?</div>
+        <div class="bubble">Someone changed the sheet…</div>
+      </div>
+    </div>
+    <div class="card">
+      <h3>What they need</h3>
+      <div class="muted">A record that shows any change</div>
+      <div class="ledger">
+        <div><span>v1 · login page · zainab · 12 Dec</span><span class="ok">signed</span></div>
+        <div><span>v2 · login page · zainab · 14 Dec</span><span class="ok">signed</span></div>
+        <div><span>v3 · ??? · edited in the database</span><span class="bad">FAILED</span></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- 4. Promises -->
+<section>
+  <div class="kicker">Contribution Tracker</div>
+  <div class="h">Three promises for <span class="b">one group</span>.</div>
+  <div class="row" style="margin-top:110px">
+    <div class="card">
+      <div class="icon"><svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="#2541ef" stroke-width="2"
+        stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 018 0v4"/></svg></div>
+      <div class="promise">Private</div>
+      <div class="promise-sub">Notes and files are encrypted. Only your group sees your work, only you see your notes.</div>
+    </div>
+    <div class="card">
+      <div class="icon"><svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="#2541ef" stroke-width="2"
+        stroke-linecap="round" stroke-linejoin="round"><path d="M12 2l8 3v6c0 5-3.4 9.4-8 11-4.6-1.6-8-6-8-11V5l8-3z"/><path d="M8.5 12l2.5 2.5 4.5-5"/></svg></div>
+      <div class="promise">Unaltered</div>
+      <div class="promise-sub">Every record is signed. A change made outside the app shows up in red.</div>
+    </div>
+    <div class="card">
+      <div class="icon"><svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="#2541ef" stroke-width="2"
+        stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-7 8-7s8 3 8 7"/></svg></div>
+      <div class="promise">Attributable</div>
+      <div class="promise-sub">Every action is written to a log that can only grow, never be edited.</div>
+    </div>
+  </div>
+  <div style="margin-top:44px">
+    <span class="pill blue">Confidentiality</span><span class="pill blue">Integrity</span><span class="pill blue">Availability</span>
+    <span style="font-size:28px;color:var(--soft)">rate limits and lockout keep the login up</span>
+  </div>
+</section>
+
+<!-- 5. What it looks like -->
+<section>
+  <div class="kicker">What it looks like</div>
+  <div class="h">Every edit is a new version. <span class="b">Nothing is lost.</span></div>
+  <div class="row" style="margin-top:64px">
+    <div class="shot"><img src="../screenshots/app-dashboard.png" alt="Dashboard">
+      <div class="cap">Your tasks, groups and work</div></div>
+    <div class="shot"><img src="../screenshots/app-contribution-ok.png" alt="Contribution with two versions">
+      <div class="cap">Who saved each version, and when</div></div>
+  </div>
+</section>
+
+<!-- 6. How it works -->
+<section>
+  <div class="kicker">How it works</div>
+  <div class="h">Checked going in. <span class="b">Signed going down.</span></div>
+  <div class="flow">
+    <div class="col">
+      <div class="item"><b>HTTPS + HSTS</b><span>self-signed certificate for the demo</span></div>
+      <div class="item"><b>Login</b><span>bcrypt, lockout, rate limit, 30 min timeout</span></div>
+      <div class="item"><b>CSRF token</b><span>on every form</span></div>
+      <div class="item"><b>Role check</b><span>leader, member, instructor, per group</span></div>
+    </div>
+    <div class="arrow">→</div>
+    <div class="engine">
+      <h3>Flask app</h3>
+      <p>Every query is filtered by group, so changing an id in the URL finds nothing.</p>
+    </div>
+    <div class="arrow">→</div>
+    <div class="col">
+      <div class="item blue"><b>Signed rows</b><span>HMAC-SHA256 on versions, tasks, roles</span></div>
+      <div class="item blue"><b>Encrypted notes + files</b><span>AES-256-GCM, tied to their record</span></div>
+      <div class="item blue"><b>Chained activity log</b><span>keyed hash chain, append-only</span></div>
+    </div>
+  </div>
+  <div class="source">Python 3, Flask, SQLite, Flask-Login, Flask-WTF, Flask-Limiter, bcrypt, cryptography</div>
+</section>
+
+<!-- 7. Crypto -->
+<section>
+  <div class="kicker">The cryptography</div>
+  <div class="h">One tool <span class="b">per job.</span></div>
+  <div class="keys">
+    <div class="key"><div class="what">Passwords</div><div class="algo">bcrypt</div>
+      <div class="why">Salted and slow on purpose. A stolen database does not give the passwords back.</div></div>
+    <div class="key hi"><div class="what">Notes and files</div><div class="algo">AES-256-GCM</div>
+      <div class="why">Encrypted and authenticated. Bound to their record, so they cannot be moved to another.</div></div>
+    <div class="key"><div class="what">Rows</div><div class="algo">HMAC-SHA256</div>
+      <div class="why">Each version, task and role carries a signature only the server can make.</div></div>
+    <div class="key"><div class="what">Evidence</div><div class="algo">SHA-256</div>
+      <div class="why">The file's hash is signed with its version. A swapped file is refused at download.</div></div>
+    <div class="key"><div class="what">Activity log</div><div class="algo">Keyed hash chain</div>
+      <div class="why">Each entry covers the one before. Triggers block UPDATE and DELETE.</div></div>
+  </div>
+  <div class="source">Keys live in .env, never in the code or the database. The app refuses to start without them.</div>
+</section>
+
+<!-- 8. Live demo -->
+<section class="blue">
+  <div class="kicker">Live demo</div>
+  <div class="h" style="font-size:150px;letter-spacing:-7px">Rewrite history.<br>Get caught.</div>
+  <div class="sub">We log work, then open the database file and try to cheat.</div>
+  <div class="bottom">
+    <span class="pill ghost"><b>1</b>Log work</span><span class="pill ghost"><b>2</b>Try other roles</span><span class="pill ghost"><b>3</b>Edit the database</span><span class="pill ghost"><b>4</b>Run the attacks</span><span class="pill ghost"><b>5</b>Check HTTPS</span>
+  </div>
+</section>
+
+<!-- 9. Tamper evidence -->
+<section>
+  <div class="kicker">Editing the database by hand</div>
+  <div class="h">Change one row. <span class="b">The page turns red.</span></div>
+  <div class="row" style="margin-top:64px">
+    <div class="shot"><img src="../screenshots/app-contribution-tampered.png" alt="Signature failed">
+      <div class="cap red">UPDATE: signature failed</div></div>
+    <div class="shot"><img src="../screenshots/app-contribution-missing.png" alt="Version missing">
+      <div class="cap red">DELETE: version missing</div></div>
+  </div>
+</section>
+
+<!-- 10. Attacks -->
+<section class="dark">
+  <div class="kicker">Does it hold?</div>
+  <div class="h">Most teams build defences.<br><span class="b">We attacked ours.</span></div>
+  <div class="cols5" style="margin-top:150px">
+    <div class="num"><div class="n">A01</div><h4>Access control</h4><div class="big">48</div><p>ids in URLs, roles, CSRF</p></div>
+    <div class="num"><div class="n">A05</div><h4>SQL injection</h4><div class="big">33</div><p>login and every input</p></div>
+    <div class="num"><div class="n">A05</div><h4>XSS and files</h4><div class="big">35</div><p>scripts, templates, uploads</p></div>
+    <div class="num"><div class="n">A08</div><h4>Data integrity</h4><div class="big">19</div><p>swapped files, edited rows</p></div>
+    <div class="num"><div class="n">A09</div><h4>Logging</h4><div class="big">16</div><p>edit, delete, forge the log</p></div>
+  </div>
+  <div class="source">Checks per script, OWASP Top 10:2025. Five scripts in attacks/, one command: python attacks/run_all.py</div>
+</section>
+
+<!-- 11. Results -->
+<section>
+  <div class="kicker">Results, 20 December 2026</div>
+  <div class="h">Every attack we wrote <span class="b">was stopped.</span></div>
+  <div class="row bottom" style="bottom:130px">
+    <div class="stat hi"><div class="v">151</div><div class="l">attacks stopped</div></div>
+    <div class="stat"><div class="v">0</div><div class="l">attacks that worked</div></div>
+    <div class="stat"><div class="v">2</div><div class="l">known limits, both need the secret key</div></div>
+    <div class="stat"><div class="v">157</div><div class="l">automated tests passing</div></div>
+  </div>
+  <div class="source">Before the fixes, the same scripts found 7 problems. The next slide lists them.</div>
+</section>
+
+<!-- 12. Fixes -->
+<section>
+  <div class="kicker">What the attacks found</div>
+  <div class="h">Seven findings. <span class="b">Seven fixes.</span></div>
+  <div class="fixes">
+    <div class="fix"><span class="id">#7</span><span>Guessing ids left no trace</span><span class="how">every 404 is now logged</span><span class="tick">Fixed</span></div>
+    <div class="fix"><span class="id">#8</span><span>A huge id crashed a page (500)</span><span class="how">ids checked before the query</span><span class="tick">Fixed</span></div>
+    <div class="fix"><span class="id">#9</span><span>Tasks and roles were not signed</span><span class="how">HMAC on tasks and memberships</span><span class="tick">Fixed</span></div>
+    <div class="fix"><span class="id">#10</span><span>A deleted version went unnoticed</span><span class="how">data compared with the log</span><span class="tick">Fixed</span></div>
+    <div class="fix"><span class="id">#11</span><span>The log chain had no secret key</span><span class="how">keyed chain (HMAC)</span><span class="tick">Fixed</span></div>
+    <div class="fix"><span class="id">#12</span><span>No scheduled check, no alert</span><span class="how">exit codes and an anchor file</span><span class="tick">Fixed</span></div>
+    <div class="fix"><span class="id">#13</span><span>No links to contribution pages</span><span class="how">links on dashboard and group</span><span class="tick">Fixed</span></div>
+  </div>
+</section>
+
+<!-- 13. Limits -->
+<section class="dark">
+  <div class="kicker">Honest limits</div>
+  <div class="h">What it <span class="b">does not</span> stop.</div>
+  <div class="cols3" style="margin-top:190px">
+    <div class="num"><div class="n">01</div><h4>A stolen secret key</h4>
+      <p>Whoever has HMAC_KEY can re-sign changed rows. The key must stay out of the database and its backups.</p></div>
+    <div class="num"><div class="n">02</div><h4>Deleting everything</h4>
+      <p>Wiping the whole database and log is noticed only if the log's anchor is kept on another machine.</p></div>
+    <div class="num"><div class="n">03</div><h4>A demo certificate</h4>
+      <p>Self-signed, so the browser warns. A real server would use a certificate from a real authority.</p></div>
+  </div>
+</section>
+
+<!-- 14. Team -->
+<section>
+  <div class="kicker">Who did what</div>
+  <div class="h">Three people. <span class="b">Nine turns.</span> One history.</div>
+  <div class="row" style="margin-top:80px">
+    <div class="card person"><h3>Syed Abdul Hasib</h3><div class="role">Skeleton, contributions, final</div>
+      <ul><li>App skeleton, models, login</li><li>Versions, evidence files</li><li>Fixes #7 #10, HTTPS</li><li>Report, slides, demo</li></ul></div>
+    <div class="card person"><h3>Huzaifa Sajid</h3><div class="role">Interface, groups, reports</div>
+      <ul><li>Pages, CSRF, headers</li><li>Groups, tasks, dashboard</li><li>Report page, edit history</li><li>Signed tasks and roles</li></ul></div>
+    <div class="card person"><h3>Zainab Waqas</h3><div class="role">Crypto, audit, attacks</div>
+      <ul><li>AES, HMAC, access guards</li><li>Chained audit log</li><li>Lockout, sessions</li><li>Five attack scripts</li></ul></div>
+  </div>
+  <div class="source">Every turn is a branch and a pull request in the GitHub history.</div>
+</section>
+
+<!-- 15. Close -->
+<section class="blue">
+  <div class="kicker">Contribution Tracker</div>
+  <div class="h" style="font-size:150px;letter-spacing:-7px;margin-top:120px">Who did what.<br>Provably.</div>
+  <div class="sub" style="margin-top:56px">github.com/Syed-Abdul-Hasib/IS-Contribution-Tracker</div>
+  <div class="foot"><span>Questions?</span><span>CS-353 Information Security, NUST SEECS</span></div>
+</section>
+
+</body>
+</html>
