@@ -1,4 +1,3 @@
-
 {% extends "base.html" %}
 
 {% block title %}{{ group.name }} - Contribution Tracker{% endblock %}
@@ -18,6 +17,9 @@
         <div class="dashboard-card">
             <p>{{ member.user.username }}</p>
             <p>Role: {{ member.role }}</p>
+            {% if member.id in bad_members %}
+                <span class="badge badge-bad">SIGNATURE FAILED, this membership was changed outside the app</span>
+            {% endif %}
         </div>
     {% else %}
         <p>No members found.</p>
@@ -30,27 +32,52 @@
     {% for task in group.tasks %}
         <div class="dashboard-card">
             <h3>{{ task.title }}</h3>
+            {% if task.id in bad_tasks %}
+                <span class="badge badge-bad">SIGNATURE FAILED, this task was changed outside the app</span>
+            {% endif %}
             <p>{{ task.description }}</p>
             <p>Difficulty points: {{ task.points }}</p>
             <p>Status: {{ task.status }}</p>
+
             <p>
                 Assigned to:
                 {{ task.assignee.username if task.assignee else "Unassigned" }}
             </p>
+
             <p>
                 Deadline:
                 {{ task.deadline.strftime("%Y-%m-%d %H:%M") if task.deadline else "No deadline" }}
             </p>
+
+            {% if membership.role in ("leader", "member") %}
+                <a href="{{ url_for('contributions.new', group_id=group.id, task_id=task.id) }}">
+                    Log Work
+                </a>
+            {% endif %}
+
+            <h4>Contribution History</h4>
+
+            {% for contribution in task.contributions %}
+                <p>
+                    {{ contribution.user.username }}
+                    -
+                    <a href="{{ url_for('contributions.view', group_id=group.id, contribution_id=contribution.id) }}">
+                        View Contribution
+                    </a>
+                </p>
+            {% else %}
+                <p>No contributions recorded yet.</p>
+            {% endfor %}
         </div>
     {% else %}
         <p>No tasks have been assigned yet.</p>
     {% endfor %}
 </section>
 
-
 {% if membership.role == "leader" %}
     <a href="{{ url_for('groups.assign_task', group_id=group.id) }}">
         Assign a Task
     </a>
 {% endif %}
+
 {% endblock %}
