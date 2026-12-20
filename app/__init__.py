@@ -31,9 +31,7 @@ def create_app(config_class=Config):
     register_security_headers(app)
 
     from .security.converters import register_converters
-    register_converters(app)  # must come before the blueprints: caps the size of ids in URLs
-
-    
+    register_converters(app)
 
     from . import models
     from .models import Membership, Task
@@ -47,20 +45,21 @@ def create_app(config_class=Config):
     from .groups import bp as groups_bp
     app.register_blueprint(groups_bp)
 
+    from .reports import bp as reports_bp
+    app.register_blueprint(reports_bp)
+
     from . import cli
     cli.register(app)
 
     @app.get("/")
     @login_required
     def index():
-        # Find all groups the current user belongs to.
         memberships = db.session.execute(
             db.select(Membership).filter_by(user_id=current_user.id)
         ).scalars().all()
 
         groups = [membership.group for membership in memberships]
 
-        # Find tasks assigned specifically to the current user.
         tasks = db.session.execute(
             db.select(Task).filter_by(assigned_to=current_user.id)
         ).scalars().all()

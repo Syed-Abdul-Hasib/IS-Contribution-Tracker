@@ -1,3 +1,4 @@
+
 {% extends "base.html" %}
 
 {% block title %}{{ group.name }} - Contribution Tracker{% endblock %}
@@ -8,6 +9,12 @@
 
 <p>
     Your role: <strong>{{ membership.role }}</strong>
+</p>
+
+<p>
+    <a href="{{ url_for('reports.index', group_id=group.id) }}">
+        View Contribution Report
+    </a>
 </p>
 
 <section class="dashboard-section">
@@ -32,9 +39,11 @@
     {% for task in group.tasks %}
         <div class="dashboard-card">
             <h3>{{ task.title }}</h3>
+
             {% if task.id in bad_tasks %}
                 <span class="badge badge-bad">SIGNATURE FAILED, this task was changed outside the app</span>
             {% endif %}
+
             <p>{{ task.description }}</p>
             <p>Difficulty points: {{ task.points }}</p>
             <p>Status: {{ task.status }}</p>
