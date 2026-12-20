@@ -25,6 +25,18 @@
 <section class="dashboard-section">
     <h2>Versions</h2>
 
+    {% for number in missing|reverse %}
+    <div class="dashboard-card version-card tampered">
+        <div class="version-header">
+            <h3>Version {{ number }}</h3>
+            <span class="badge badge-bad">MISSING, deleted outside the app</span>
+        </div>
+        <p class="meta">
+            The activity log says this version was saved, but it is no longer in the database.
+        </p>
+    </div>
+    {% endfor %}
+
     {% for item in versions %}
     <div class="dashboard-card version-card{% if not item.valid %} tampered{% endif %}">
 

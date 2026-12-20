@@ -2,7 +2,6 @@
 """Log work on a task, view it, edit it and download its evidence."""
 
 import io
-import re
 
 from flask import (
     abort,
@@ -18,7 +17,7 @@ from flask_login import current_user
 from sqlalchemy.exc import IntegrityError
 
 from .. import db
-from ..models import ActivityLog, Contribution, User
+from ..models import Contribution, User
 from ..security.audit import log_event
 from ..security.guard import (
     get_contribution,
@@ -33,6 +32,8 @@ from .forms import ContributionForm
 from .service import (
     UploadError,
     get_evidence,
+    logged_versions,
+    missing_versions,
     new_version,
     open_evidence,
     read_note,
@@ -131,44 +132,16 @@ def view(group_id, contribution_id):
 
     is_owner = contribution.user_id == current_user.id
 
-    # Find audit events belonging to this exact contribution.
-    events = db.session.execute(
-        db.select(ActivityLog)
-        .where(
-            ActivityLog.group_id == group_id,
-            ActivityLog.action.in_([
-                "contribution_created",
-                "contribution_edited",
-            ]),
-            ActivityLog.details.contains(
-                f"contribution {contribution.id} "
-            ),
-        )
-        .order_by(ActivityLog.timestamp)
-    ).scalars().all()
-
-    # Match each version with the user and timestamp from the audit log.
+    # Who saved each version and when, from the audit log.
+    logged = logged_versions(group_id, contribution.id)
     history = {}
 
-    for event in events:
-        if event.action == "contribution_created":
-            number = 1
-        else:
-            match = re.search(
-                r"contribution \d+ version (\d+)",
-                event.details,
-            )
-
-            if not match:
-                continue
-
-            number = int(match.group(1))
-
-        editor = db.session.get(User, event.user_id)
+    for (_, number), entry in logged.items():
+        editor = db.session.get(User, entry.user_id)
 
         history[number] = {
             "editor": editor.username if editor else "Unknown user",
-            "timestamp": event.timestamp,
+            "timestamp": entry.timestamp,
         }
 
     versions = [
@@ -187,6 +160,7 @@ def view(group_id, contribution_id):
         versions=versions,
         is_owner=is_owner,
         group_id=group_id,
+        missing=missing_versions(contribution, logged),
     )
 
 
@@ -209,8 +183,11 @@ def edit(group_id, contribution_id):
     if g.membership.role == "instructor":
         abort(403)
 
-    # Check the history first: never build on a record changed outside the app.
-    if not all(verify_version(version) for version in contribution.versions):
+    # Check the history first: never build on a record changed outside the app,
+    # or on one whose versions were deleted.
+    if not all(verify_version(version) for version in contribution.versions) or (
+        missing_versions(contribution, logged_versions(group_id, contribution.id))
+    ):
         log_event(
             "tamper_detected",
             details=f"contribution {contribution.id} failed its HMAC check on edit",

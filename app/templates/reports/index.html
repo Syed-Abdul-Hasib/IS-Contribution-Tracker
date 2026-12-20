@@ -27,12 +27,12 @@
 
             {% if item.valid %}
                 <span class="badge badge-ok">
-                    All contribution version signatures are valid
+                    All records pass their integrity checks
                 </span>
             {% else %}
                 <div class="tampered">
                     <span class="badge badge-bad">
-                        INTEGRITY WARNING: Signature check failed
+                        INTEGRITY WARNING: records were changed or deleted outside the app
                     </span>
 
                     <h4>Problem records</h4>

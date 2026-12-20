@@ -2,6 +2,7 @@
 """Encryption, signing and file storage for contributions."""
 
 import os
+import re
 import secrets
 
 from flask import current_app
@@ -9,6 +10,7 @@ from werkzeug.utils import secure_filename
 
 from .. import db
 from ..models import (
+    ActivityLog,
     Contribution,
     ContributionVersion,
     EvidenceFile,
@@ -95,6 +97,52 @@ def sign_version(version):
 
 def verify_version(version):
     return crypto.verify_record(version_record(version), version.signature)
+
+
+# The log lines written by the contribute and edit routes:
+#   "contribution 5 on task 2"   (version 1)
+#   "contribution 5 version 3"
+_LOGGED_VERSION = re.compile(r"contribution (\d+) (?:on task \d+|version (\d+))")
+
+
+def logged_versions(group_id=None, contribution_id=None):
+    """Versions the audit log says were saved: {(contribution_id, number): log entry}.
+
+    The log is append-only and hash-chained, so it is the record to compare the
+    data with: a version can be deleted from its table, but not from the log.
+    """
+    query = (
+        db.select(ActivityLog)
+        .where(ActivityLog.action.in_(("contribution_created", "contribution_edited")))
+        .order_by(ActivityLog.id)
+    )
+    if group_id is not None:
+        query = query.where(ActivityLog.group_id == group_id)
+    if contribution_id is not None:
+        query = query.where(ActivityLog.details.contains(f"contribution {contribution_id} "))
+
+    found = {}
+    for entry in db.session.execute(query).scalars():
+        match = _LOGGED_VERSION.search(entry.details)
+        if not match:
+            continue
+        key = (int(match.group(1)), int(match.group(2) or 1))
+        if contribution_id is None or key[0] == contribution_id:
+            found[key] = entry
+    return found
+
+
+def missing_versions(contribution, logged):
+    """Version numbers that should exist but are not in the database.
+
+    A version is missing if the log says it was saved, or if it is a gap in the
+    numbering (numbers are signed, so they cannot be shifted to close a gap).
+    """
+    have = {version.number for version in contribution.versions}
+    expected = {number for (cid, number) in logged if cid == contribution.id}
+    if have:
+        expected |= set(range(1, max(have) + 1))
+    return sorted(expected - have)
 
 
 def new_version(contribution, summary, note):

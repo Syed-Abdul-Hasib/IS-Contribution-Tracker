@@ -6,7 +6,8 @@ from flask import abort, render_template
 from .. import db
 from ..models import Group, Contribution, Task
 from ..security.guard import group_member_required
-from ..contributions.service import verify_version
+from ..contributions.service import logged_versions, missing_versions, verify_version
+from ..security.signing import verify_task
 from . import bp
 
 
@@ -37,6 +38,11 @@ def index(group_id):
     ).scalars().all()
 
     for task in tasks:
+        if task.assigned_to in report and not verify_task(task):
+            report[task.assigned_to]["valid"] = False
+            report[task.assigned_to]["invalid_versions"].append(
+                f"Task \"{task.title}\" was changed outside the app"
+            )
         if task.assigned_to in report:
             report[task.assigned_to]["tasks"].append(task)
             if task.status == "done":
@@ -52,6 +58,18 @@ def index(group_id):
         .all()
     )
 
+    # Compare the data with the audit log: deleted rows show up here.
+    logged = logged_versions(group_id)
+    existing = {contribution.id for contribution in contributions}
+
+    for (contribution_id, number), entry in logged.items():
+        user_report = report.get(entry.user_id)
+        if number == 1 and contribution_id not in existing and user_report:
+            user_report["valid"] = False
+            user_report["invalid_versions"].append(
+                f"Contribution #{contribution_id} is missing (deleted outside the app)"
+            )
+
     for contribution in contributions:
         user_report = report.get(contribution.user_id)
 
@@ -66,6 +84,12 @@ def index(group_id):
                 f"Contribution #{contribution.id} has no signed versions"
             )
             continue
+
+        for number in missing_versions(contribution, logged):
+            user_report["valid"] = False
+            user_report["invalid_versions"].append(
+                f"Contribution #{contribution.id}, version #{number} is missing"
+            )
 
         for version in contribution.versions:
             if not verify_version(version):

@@ -165,6 +165,7 @@ flagged = any(word in page.lower() for word in ("tamper", "signature failed", "i
 r.check("Change a task's points and deadline by hand: the app flags the task as changed",
         flagged, f"points {before[0]} -> 1000 and the deadline moved to 2099; "
                  f"the group page shows 1000 points with no warning: {'1000' in page and not flagged}")
+lab.sql("UPDATE tasks SET points = ?, deadline = ? WHERE id = 1", before)  # put it back
 
 lab.sql("UPDATE memberships SET role = 'leader' WHERE user_id = ?", (lab.ids["user_bob"],))
 response = bob.get("/groups/1/tasks/assign")
