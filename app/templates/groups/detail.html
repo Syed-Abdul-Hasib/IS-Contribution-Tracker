@@ -46,7 +46,22 @@
 
             <p>{{ task.description }}</p>
             <p>Difficulty points: {{ task.points }}</p>
-            <p>Status: {{ task.status }}</p>
+            <p>Status: {{ task.status.replace("_", " ") }}</p>
+
+            {% if membership.role == "leader" or (membership.role == "member" and task.assigned_to == current_user.id and task.status != "done") %}
+                <form class="inline-form" method="post"
+                      action="{{ url_for('groups.task_status', group_id=group.id, task_id=task.id) }}">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <label for="status-{{ task.id }}">Change status</label>
+                    <select id="status-{{ task.id }}" name="status">
+                        {% for value, label in [("open", "Open"), ("in_progress", "In progress"), ("done", "Done")]
+                              if membership.role == "leader" or value != "done" %}
+                            <option value="{{ value }}" {% if task.status == value %}selected{% endif %}>{{ label }}</option>
+                        {% endfor %}
+                    </select>
+                    <button type="submit" class="btn btn-small">Update</button>
+                </form>
+            {% endif %}
 
             <p>
                 Assigned to:
