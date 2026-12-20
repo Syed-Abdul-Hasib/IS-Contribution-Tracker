@@ -30,6 +30,11 @@ def create_app(config_class=Config):
     csrf.init_app(app)
     register_security_headers(app)
 
+    from .security.converters import register_converters
+    register_converters(app)  # must come before the blueprints: caps the size of ids in URLs
+
+    
+
     from . import models
     from .models import Membership, Task
 

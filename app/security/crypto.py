@@ -138,20 +138,32 @@ def _stamp(timestamp):
     return timestamp.isoformat() if isinstance(timestamp, datetime) else str(timestamp)
 
 
-def next_hash(prev_hash, timestamp, user_id, group_id, action, details):
-    """Hash of one log entry. It includes the previous entry's hash.
+def _chain_key(key=None):
+    """The key for the log chain, derived from HMAC_KEY.
 
-    So changing or removing an old entry changes every hash after it.
+    Deriving a separate key (instead of using HMAC_KEY directly) means the
+    record signatures and the log chain never share a key.
+    """
+    key = _check_key(key if key is not None else _config_key("HMAC_KEY"))
+    return hmac.new(key, b"activity-log-chain-v1", hashlib.sha256).digest()
+
+
+def next_hash(prev_hash, timestamp, user_id, group_id, action, details, key=None):
+    """Keyed hash (HMAC-SHA256) of one log entry. It includes the previous hash.
+
+    Changing or removing an old entry changes every hash after it, and because
+    the hash needs the secret key, someone who only has the database file cannot
+    recompute the chain after editing it.
     Fields are JSON-encoded so "a|b" + "c" can never equal "a" + "b|c".
     """
     payload = json.dumps(
         [prev_hash, _stamp(timestamp), user_id, group_id, action, details],
         separators=(",", ":"),
     ).encode("utf-8")
-    return hashlib.sha256(payload).hexdigest()
+    return hmac.new(_chain_key(key), payload, hashlib.sha256).hexdigest()
 
 
-def verify_chain(entries):
+def verify_chain(entries, key=None):
     """Check a whole log. `entries` must be in id order.
 
     Each entry needs: prev_hash, entry_hash, timestamp, user_id, group_id,
@@ -159,8 +171,8 @@ def verify_chain(entries):
 
     Returns (True, None) if the chain is intact, otherwise
     (False, id_of_first_bad_entry).
-    Note: cutting entries off the END of the log cannot be seen from the
-    chain alone. That is the limitation Task 6 describes.
+    Note: cutting entries off the END of the log cannot be seen from the chain
+    alone. Keep an anchor outside the database: see `flask verify-chain --anchor`.
     """
     expected_prev = GENESIS_HASH
     for entry in entries:
@@ -168,7 +180,7 @@ def verify_chain(entries):
             return False, getattr(entry, "id", None)
         recomputed = next_hash(
             entry.prev_hash, entry.timestamp, entry.user_id,
-            entry.group_id, entry.action, entry.details,
+            entry.group_id, entry.action, entry.details, key=key,
         )
         if not hmac.compare_digest(entry.entry_hash, recomputed):
             return False, getattr(entry, "id", None)

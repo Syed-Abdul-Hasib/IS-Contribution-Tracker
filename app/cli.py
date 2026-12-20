@@ -5,7 +5,7 @@ from datetime import timedelta
 import click
 
 from . import db
-from .security.audit import verify_log
+from .security.audit import check_anchor, save_anchor, verify_log
 from .models import Group, Membership, Task, User, utcnow
 
 
@@ -24,15 +24,30 @@ def register(app):
             _add_demo_data()
 
     @app.cli.command("verify-chain")
-    def verify_chain_command():
-        """Check the activity log. Names the first entry that was changed."""
+    @click.option("--anchor", type=click.Path(dir_okay=False), envvar="AUDIT_ANCHOR",
+                  help="File that remembers the log's head between runs. Keep it outside "
+                       "the database, ideally on another machine. Also read from AUDIT_ANCHOR.")
+    def verify_chain_command(anchor):
+        """Check the activity log. Names the first entry that was changed.
+
+        Exit code 0: all good. Exit code 1: tampering found (let your scheduler alert on it).
+        """
         ok, bad_id, count, head = verify_log()
-        if ok:
-            click.echo(f"OK: {count} log entries, chain intact.")
+        if not ok:
+            click.echo(f"TAMPERING DETECTED: first broken entry is id {bad_id}.", err=True)
+            raise SystemExit(1)
+        if anchor:
+            anchor_ok, message = check_anchor(anchor)
+            if not anchor_ok:
+                click.echo(f"TAMPERING DETECTED: {message}.", err=True)
+                raise SystemExit(1)
+            save_anchor(anchor, count, head)
+        click.echo(f"OK: {count} log entries, chain intact.")
+        if anchor:
+            click.echo(f"Anchor updated: {anchor}")
+        else:
             click.echo(f"Head hash (keep a copy outside the server): {head}")
-            return
-        click.echo(f"TAMPERING DETECTED: first broken entry is id {bad_id}.", err=True)
-        raise SystemExit(1)
+            click.echo("Tip: use --anchor FILE so cut-off entries are detected too.")
 
 
 def _add_demo_data():

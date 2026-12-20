@@ -438,3 +438,117 @@ def test_login_replaces_the_old_session(app):
     login(client)
     with client.session_transaction() as session:
         assert "planted" not in session
+
+
+# ================================================== huge ids in URLs (F2)
+@pytest.mark.parametrize("number", [2**31, 2**63, 2**63 - 1, 10**30])
+def test_huge_id_in_url_is_a_clean_404(app, number):
+    client = app.test_client()
+    session_login(app, client, "alice")
+    assert client.get(f"/groups/{number}/page").status_code == 404
+
+
+def test_normal_ids_still_work(app):
+    client = app.test_client()
+    session_login(app, client, "alice")
+    assert client.get("/groups/1/page").status_code == 200
+    assert client.get(f"/groups/{2**31 - 1}/page").status_code == 403  # valid size, not a member
+
+
+# ===================================================== keyed log chain (F5)
+def test_log_chain_cannot_be_rebuilt_without_the_key(app):
+    import hashlib
+    import json
+
+    with app.app_context():
+        for i in range(3):
+            audit.log_event("e", f"entry {i}")
+    drop_triggers(app)
+    with app.app_context():
+        entries = db.session.execute(db.select(ActivityLog).order_by(ActivityLog.id)).scalars().all()
+        previous = "0" * 64
+        entries[0].details = "ip=1.2.3.4 | forged"
+        for entry in entries:  # recompute every hash with plain SHA-256 (no key)
+            payload = json.dumps(
+                [previous, entry.timestamp.isoformat(), entry.user_id, entry.group_id,
+                 entry.action, entry.details], separators=(",", ":")).encode()
+            entry.prev_hash = previous
+            entry.entry_hash = hashlib.sha256(payload).hexdigest()
+            previous = entry.entry_hash
+        db.session.commit()
+        ok, bad, _, _ = audit.verify_log()
+    assert ok is False and bad == entries[0].id
+
+
+# ================================================ anchor and alerting (F6)
+def run_check(app, anchor=None):
+    args = ["verify-chain"] + (["--anchor", str(anchor)] if anchor else [])
+    return app.test_cli_runner().invoke(args=args)
+
+
+def test_anchor_is_created_and_updated(app, tmp_path):
+    anchor = tmp_path / "anchor.txt"
+    with app.app_context():
+        audit.log_event("e", "one")
+    first = run_check(app, anchor)
+    assert first.exit_code == 0 and anchor.exists()
+    count, head = anchor.read_text().split()
+    assert count == "1" and len(head) == 64
+    with app.app_context():
+        audit.log_event("e", "two")
+    assert run_check(app, anchor).exit_code == 0
+    assert anchor.read_text().split()[0] == "2"
+
+
+def test_cutting_off_the_newest_entries_is_caught_with_an_anchor(app, tmp_path):
+    anchor = tmp_path / "anchor.txt"
+    with app.app_context():
+        for i in range(4):
+            audit.log_event("e", f"entry {i}")
+    assert run_check(app, anchor).exit_code == 0
+    drop_triggers(app)
+    last_two = [row.id for row in rows(app)][-2:]
+    with app.app_context():
+        db.session.execute(db.text("DELETE FROM activity_log WHERE id >= :i"), {"i": last_two[0]})
+        db.session.commit()
+    assert run_check(app).exit_code == 0          # the chain alone cannot see it
+    result = run_check(app, anchor)               # the anchor can
+    assert result.exit_code == 1
+    assert "entries were removed" in result.output
+
+
+def test_failed_check_does_not_overwrite_the_anchor(app, tmp_path):
+    anchor = tmp_path / "anchor.txt"
+    with app.app_context():
+        for i in range(3):
+            audit.log_event("e", str(i))
+    run_check(app, anchor)
+    saved = anchor.read_text()
+    drop_triggers(app)
+    with app.app_context():
+        db.session.execute(db.text("DELETE FROM activity_log WHERE id = (SELECT MAX(id) FROM activity_log)"))
+        db.session.commit()
+    assert run_check(app, anchor).exit_code == 1
+    assert anchor.read_text() == saved
+
+
+def test_damaged_anchor_file_is_reported(app, tmp_path):
+    anchor = tmp_path / "anchor.txt"
+    anchor.write_text("not a valid anchor")
+    with app.app_context():
+        audit.log_event("e")
+    result = run_check(app, anchor)
+    assert result.exit_code == 1 and "unreadable or damaged" in result.output
+
+
+def test_clean_check_exits_zero_and_tamper_exits_one(app):
+    with app.app_context():
+        audit.log_event("e", "one")
+        audit.log_event("e", "two")
+    assert run_check(app).exit_code == 0
+    drop_triggers(app)
+    first = rows(app)[0].id
+    with app.app_context():
+        db.session.execute(db.text("UPDATE activity_log SET action = 'x' WHERE id = :i"), {"i": first})
+        db.session.commit()
+    assert run_check(app).exit_code == 1
