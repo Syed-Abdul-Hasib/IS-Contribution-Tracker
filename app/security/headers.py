@@ -30,4 +30,10 @@ def register_security_headers(app):
         # Prevent MIME-type sniffing.
         response.headers["X-Content-Type-Options"] = "nosniff"
 
+        # HSTS: once a browser has seen the site over HTTPS, it refuses plain
+        # HTTP for a year, so a man in the middle cannot downgrade it.
+        # Only sent over HTTPS, as the standard requires (RFC 6797).
+        if request.is_secure:
+            response.headers["Strict-Transport-Security"] = "max-age=31536000"
+
         return response

@@ -41,7 +41,7 @@
             <h3>{{ task.title }}</h3>
 
             <p>Group: {{ task.group.name }}</p>
-            <p>Status: {{ task.status }}</p>
+            <p>Status: {{ task.status.replace("_", " ") }}</p>
             <p>Difficulty points: {{ task.points }}</p>
 
             <p>

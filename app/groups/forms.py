@@ -55,3 +55,11 @@ class AssignTaskForm(FlaskForm):
         validators=[DataRequired()],
     )
     submit = SubmitField("Assign Task")
+
+class TaskStatusForm(FlaskForm):
+    status = SelectField(
+        "Status",
+        choices=["open", "in_progress", "done"],
+        validators=[DataRequired()],
+    )
+    submit = SubmitField("Update")

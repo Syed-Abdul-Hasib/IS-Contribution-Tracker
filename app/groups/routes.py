@@ -10,10 +10,10 @@ from sqlalchemy.exc import IntegrityError
 from .. import db
 from ..models import Group, Membership, Task
 from ..security.audit import log_event
-from ..security.guard import group_member_required, role_required
+from ..security.guard import _deny, get_task, group_member_required, not_found, role_required
 from ..security.signing import verify_membership, verify_task
 from . import bp
-from .forms import CreateGroupForm, JoinGroupForm, AssignTaskForm
+from .forms import AssignTaskForm, CreateGroupForm, JoinGroupForm, TaskStatusForm
 
 @bp.route("/create", methods=["GET", "POST"])
 @login_required
@@ -220,3 +220,44 @@ def assign_task(group_id):
         form=form,
         group=group,
     )
+
+
+@bp.post("/<int:group_id>/tasks/<int:task_id>/status")
+@role_required("leader", "member")
+def task_status(group_id, task_id):
+    """Move a task along. The assignee may start it; only the leader verifies it.
+
+    Points only count in the report once the leader has marked the task done,
+    so a member cannot award themselves points.
+    """
+    task = get_task(group_id, task_id)  # also checks the task's signature
+
+    if task is None:
+        not_found(group_id)
+
+    if g.membership.role != "leader" and task.assigned_to != current_user.id:
+        _deny("access_denied_owner", group_id)
+
+    form = TaskStatusForm()
+
+    if not form.validate_on_submit():
+        abort(400)
+
+    # Marking done (or undoing it) is the leader's check, as in the proposal.
+    if "done" in (form.status.data, task.status) and g.membership.role != "leader":
+        _deny("access_denied_role", group_id)
+
+    if form.status.data != task.status:
+        old = task.status
+        task.status = form.status.data
+        db.session.commit()  # the task is signed again on update
+
+        log_event(
+            "task_status_changed",
+            details=f"task {task.id} {old} -> {task.status}",
+            user_id=current_user.id,
+            group_id=group_id,
+        )
+        flash(f"\"{task.title}\" is now {task.status.replace('_', ' ')}.", "success")
+
+    return redirect(url_for("groups.detail", group_id=group_id))

@@ -1,4 +1,5 @@
-"""Command-line tools: flask init-db."""
+"""Command-line tools: flask init-db, verify-chain, verify-data, make-cert."""
+import os
 import secrets
 from datetime import timedelta
 
@@ -6,6 +7,8 @@ import click
 
 from . import db
 from .security.audit import check_anchor, save_anchor, verify_log
+from .security.certs import make_self_signed
+from .security.integrity import check_all
 from .models import Group, Membership, Task, User, utcnow
 
 
@@ -48,6 +51,33 @@ def register(app):
         else:
             click.echo(f"Head hash (keep a copy outside the server): {head}")
             click.echo("Tip: use --anchor FILE so cut-off entries are detected too.")
+
+    @app.cli.command("verify-data")
+    def verify_data_command():
+        """Check every signed record and compare the data with the audit log.
+
+        Finds rows changed by hand, and rows deleted to hide an edit.
+        Run it together with verify-chain. Exit code 1 means a problem was found.
+        """
+        problems = check_all()
+        if problems:
+            for problem in problems:
+                click.echo(f"TAMPERING DETECTED: {problem}", err=True)
+            raise SystemExit(1)
+        click.echo("OK: every task, membership and contribution version checks out, "
+                   "and nothing the log mentions is missing.")
+
+    @app.cli.command("make-cert")
+    def make_cert_command():
+        """Make a self-signed certificate so the demo runs over HTTPS."""
+        cert = os.path.join(app.instance_path, "cert.pem")
+        key = os.path.join(app.instance_path, "key.pem")
+        fingerprint = make_self_signed(cert, key)
+        click.echo(f"Wrote {cert} and {key} (the key is readable by you only).")
+        click.echo(f"SHA-256 fingerprint: {fingerprint}")
+        click.echo("Start the app with:")
+        click.echo("  flask run --cert instance/cert.pem --key instance/key.pem")
+        click.echo("then open https://127.0.0.1:5000 and accept the browser warning once.")
 
 
 def _add_demo_data():

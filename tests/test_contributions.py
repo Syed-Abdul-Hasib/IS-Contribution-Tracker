@@ -378,3 +378,86 @@ def test_saving_without_changes_adds_no_version(app, alice):
     assert r.status_code == 302
     with app.app_context():
         assert db.session.query(ContributionVersion).count() == 1
+
+
+# ------------------------------------------------- issue #7: 404s are logged
+def denied_missing(app):
+    from app.models import ActivityLog
+
+    with app.app_context():
+        return db.session.query(ActivityLog).filter_by(action="access_denied_missing").count()
+
+
+@pytest.mark.parametrize("url", [
+    "/groups/1/tasks/999/contribute",
+    "/groups/1/tasks/2/contribute",        # a task of group 2
+    "/groups/1/contributions/999",
+    "/groups/1/evidence/999",
+])
+def test_id_guessing_is_logged(app, alice, url):
+    assert alice.get(url).status_code == 404
+    assert denied_missing(app) == 1
+
+
+# ------------------------------------- issue #10: deleted rows are noticed
+def edit(client, summary):
+    return client.post(
+        "/groups/1/contributions/1/edit",
+        data={"summary": summary, "note": ""},
+        content_type="multipart/form-data",
+    )
+
+
+def run_sql(app, statement):
+    with app.app_context():
+        db.session.execute(db.text(statement))
+        db.session.commit()
+
+
+def test_deleted_latest_version_is_shown_as_missing(app, alice):
+    contribute(alice, summary="first")
+    edit(alice, "second")
+    run_sql(app, "DELETE FROM contribution_versions WHERE number = 2")
+    page = alice.get("/groups/1/contributions/1").get_data(as_text=True)
+    assert "MISSING" in page and "Version 2" in page
+
+
+def test_cannot_edit_after_a_version_was_deleted(app, alice):
+    contribute(alice, summary="first")
+    edit(alice, "second")
+    run_sql(app, "DELETE FROM contribution_versions WHERE number = 2")
+    edit(alice, "third")
+    with app.app_context():
+        assert db.session.query(ContributionVersion).count() == 1
+
+
+def test_report_lists_deleted_contribution(app, alice):
+    contribute(alice, summary="first")
+    run_sql(app, "DELETE FROM contribution_versions")
+    run_sql(app, "DELETE FROM contributions")
+    page = alice.get("/groups/1/reports/").get_data(as_text=True)
+    assert "Contribution #1 is missing" in page
+
+
+def test_verify_data_command(app, alice):
+    runner = app.test_cli_runner()
+    contribute(alice, summary="first")
+    edit(alice, "second")
+    assert runner.invoke(args=["verify-data"]).exit_code == 0
+
+    run_sql(app, "DELETE FROM contribution_versions WHERE number = 2")
+    result = runner.invoke(args=["verify-data"])
+    assert result.exit_code == 1
+    assert "contribution 1 version 2: missing" in result.output
+
+    run_sql(app, "UPDATE tasks SET points = 99 WHERE id = 1")
+    assert "task 1: signature failed" in runner.invoke(args=["verify-data"]).output
+
+
+def test_upload_over_10_mb_gets_the_413_page(app, alice):
+    import io
+
+    big = io.BytesIO(b"x" * (10 * 1024 * 1024 + 1))
+    r = contribute(alice, evidence=(big, "huge.txt"))
+    assert r.status_code == 413
+    assert "File too large" in r.get_data(as_text=True)

@@ -270,3 +270,28 @@ a.btn {
 .evidence a {
     color: #2563eb;
 }
+
+/* Task status form on the group page */
+.inline-form {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 8px 0 12px;
+}
+
+.inline-form label {
+    font-size: 14px;
+    color: #555;
+}
+
+.inline-form select {
+    font: inherit;
+    padding: 4px 8px;
+    border: 1px solid #ccc;
+    border-radius: 6px;
+}
+
+.btn-small {
+    padding: 4px 12px;
+    font-size: 14px;
+}

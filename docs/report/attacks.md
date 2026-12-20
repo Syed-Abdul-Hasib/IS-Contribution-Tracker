@@ -82,7 +82,6 @@ to *any* logged-in user. The script prints this as the control experiment.
 | Were the 50 denied requests logged? | yes (51 `access_denied` log rows) |
 
 ![IDOR attacks refused](../screenshots/A01-idor-defence-holds.png)
-![IDOR summary](../screenshots/A01-idor-summary.png)
 
 **Defences that did this.** Group, role and ownership checks on every route (`security/guard.py`),
 every query filtered by `group_id`, private notes shown to their author only, a redirect filter for
@@ -115,7 +114,6 @@ query contains a `?` placeholder and the payload `' OR '1'='1` travels separatel
 can never become part of the command.
 
 ![SQL injection refused](../screenshots/A05-sqli-defence-holds.png)
-![Bound parameter](../screenshots/A05-sqli-bound-parameter.png)
 
 **Defence.** SQLAlchemy sends every value as a bound parameter; the form validators and the
 username pattern reject odd input early; URL ids must be integers.
@@ -145,7 +143,6 @@ renamed `.png` is refused because its contents do not match, an HTML document up
 downloads as a `text/plain` attachment, and file names are cleaned and replaced by random names on disk.
 `{{7*7}}` is printed literally and `SECRET_KEY` never appears.
 
-![XSS in terminal](../screenshots/A05-xss-terminal.png)
 ![XSS payload shown as text in the browser](../screenshots/A05-xss-browser.png)
 
 **Defence.** Jinja2 auto-escaping, a strict Content-Security-Policy, upload checks (type, content and
@@ -182,7 +179,7 @@ like any other.
 Every refused download and blocked edit also wrote a `tamper_detected` entry to the audit log.
 
 ![Evidence swaps refused](../screenshots/A08-evidence-swap-caught.png)
-![SIGNATURE FAILED in the browser](../screenshots/A08-signature-failed-browser.png)
+![SIGNATURE FAILED in the browser](../screenshots/app-contribution-tampered.png)
 
 **What broke: F3 and F4.**
 - **F3.** Tasks and memberships are not signed. Changing a task's points and deadline, or making a member
@@ -217,7 +214,6 @@ forged entry that blames alice. Script: `attacks/05_log_tampering.py`.
 | Do passwords or private notes reach the log? | no (checked) |
 
 ![Log attacks](../screenshots/A09-verify-chain-catches.png)
-![sqlite3 refuses the update](../screenshots/A09-sqlite3-append-only.png)
 
 **What broke: F5 and F6.**
 - **F5.** The hash chain uses plain SHA-256 with no secret key. Someone with only the database file can
@@ -236,13 +232,13 @@ Each has an issue assigned to the owner of that part.
 
 | ID | OWASP item | Bug | Script lines | Owner | Severity | Suggested fix | Issue |
 |---|---|---|---|---|---|---|---|
-| F1 | A09 (and A01) | Id guessing that ends in 404 is not logged (only the edit route logs it) | A01-47 | Hasib (`contributions/routes.py`) | Low | Log `access_denied_missing` wherever a scoped lookup returns nothing | #TBD |
-| F2 | A10 (found in the A05 run) | An id of 2^63 or more crashes any route with a 500 | A05-SQL-26 to 30 | Zainab (`security/guard.py`) | Low | Limit integer ids in the URL (a custom `int` converter with a maximum) | #TBD |
-| F3 | A08 | Tasks and memberships are unsigned: hand edits to points, deadline or role go unnoticed | A08-17, A08-18 | Huzaifa (`groups/`) | Medium | Sign task and membership rows like contribution versions and check them in the guard | #TBD |
-| F4 | A08 | A deleted version or contribution row is not noticed | A08-19 | Hasib (`contributions/`) | Medium | Link each version's signature to the previous one and add a command that checks the log against the data | #TBD |
-| F5 | A09 | The audit hash chain has no secret key, so a database-only attacker can rewrite or forge it undetected | A09-11 to 13 | Zainab (`security/crypto.py`, `audit.py`) | **High** | Make `next_hash` an HMAC with a key kept outside the database; also store the head hash off the server | #TBD |
-| F6 | A09 | No scheduled verification and no alert | A09-15 | Zainab (`cli.py`) | Medium | Run `flask verify-chain` on a timer and alert on a non-zero exit code | #TBD |
-| F7 | (not security) | No link from the dashboard or group page to the contribution form or history, users must type the URL | found while preparing screenshots | Huzaifa (`templates/`) | Info | Add "Log work" and "View" links | #TBD |
+| F1 | A09 (and A01) | Id guessing that ends in 404 is not logged (only the edit route logs it) | A01-47 | Hasib (`contributions/routes.py`) | Low | Log `access_denied_missing` wherever a scoped lookup returns nothing | #7 |
+| F2 | A10 (found in the A05 run) | An id of 2^63 or more crashes any route with a 500 | A05-SQL-26 to 30 | Zainab (`security/guard.py`) | Low | Limit integer ids in the URL (a custom `int` converter with a maximum) | #8 |
+| F3 | A08 | Tasks and memberships are unsigned: hand edits to points, deadline or role go unnoticed | A08-17, A08-18 | Huzaifa (`groups/`) | Medium | Sign task and membership rows like contribution versions and check them in the guard | #9 |
+| F4 | A08 | A deleted version or contribution row is not noticed | A08-19 | Hasib (`contributions/`) | Medium | Link each version's signature to the previous one and add a command that checks the log against the data | #10 |
+| F5 | A09 | The audit hash chain has no secret key, so a database-only attacker can rewrite or forge it undetected | A09-11 to 13 | Zainab (`security/crypto.py`, `audit.py`) | **High** | Make `next_hash` an HMAC with a key kept outside the database; also store the head hash off the server | #11 |
+| F6 | A09 | No scheduled verification and no alert | A09-15 | Zainab (`cli.py`) | Medium | Run `flask verify-chain` on a timer and alert on a non-zero exit code | #12 |
+| F7 | (not security) | No link from the dashboard or group page to the contribution form or history, users must type the URL | found while preparing screenshots | Huzaifa (`templates/`) | Info | Add "Log work" and "View" links | #13 |
 
 ### Where the design report and reality differ
 
@@ -256,9 +252,24 @@ the code is fixed or the wording is corrected before the final report:
 
 ### After the fixes
 
-When a fix is merged, rerun the matching script. Its `[BROKE]` line must become `[HELD ]`, and we
-replace the "Attack worked" count in section 1. This turns each finding into a before/after pair:
-*before the fix* (the `BROKE` line in this section) and *after the fix* (the same line as `HELD`).
+All seven issues are closed. Rerunning `python attacks/run_all.py` on the final code
+(20 December 2026) gives **151 held, 0 worked, 2 known limits**:
+
+| Script | Defence held | Attack worked | Known limit |
+|---|---:|---:|---:|
+| `01_idor.py` | 48 | 0 | 0 |
+| `02_sql_injection.py` | 33 | 0 | 0 |
+| `03_xss.py` | 35 | 0 | 0 |
+| `04_evidence_swap.py` | 19 | 0 | 1 |
+| `05_log_tampering.py` | 16 | 0 | 1 |
+
+`01_idor.py` has one more check than before because the task-status route added a ninth POST
+route to the CSRF test. The second limit (A09-14) appeared with the keyed chain: someone who
+also steals `HMAC_KEY` can rebuild it, which the anchor kept elsewhere still exposes.
+In `04_evidence_swap.py` the task edited in A08-17 is now put back afterwards; before, it stayed
+tampered and made A08-19 pass for the wrong reason.
+
+![Final run](../screenshots/ALL-run-all-after-fixes.png)
 
 ---
 
